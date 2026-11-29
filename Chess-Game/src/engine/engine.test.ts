@@ -259,7 +259,8 @@ describe('applyMoveToState', () => {
     }
 
     const replayed = gameStateFromFen(fen);
-    expect(replayed.turn).toBe('white');
+    // After three half-moves (e4, e5, Nf3) it is Black's turn on move 2.
+    expect(replayed.turn).toBe('black');
     expect(replayed.fullMoveNumber).toBe(2);
   });
 });

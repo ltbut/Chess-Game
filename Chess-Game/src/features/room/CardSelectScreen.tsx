@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
+import { CardTemplate, type CardPreset } from '../../components/card/CardTemplate';
 import { LoadingAnimation } from '../../components/common/LoadingAnimation';
 import { Piece } from '../board/components/Piece';
 import { useAuth } from '../../contexts/useAuth';
@@ -8,8 +9,10 @@ import { roomService, CARD_SELECT_MS } from '../../services/roomService';
 import {
   CARD_CATALOG,
   DECK_SIZE,
+  getCard,
   isValidDeck,
   type CardColor,
+  type CardDefinition,
 } from '../../cards/catalog';
 import {
   DEFAULT_ARRANGEMENT,
@@ -28,6 +31,54 @@ function slotIndexForCell(cell: number): number | null {
   // (files f,g,h). Cells 3 and 4 hold the fixed queen and king.
   return cell < 3 ? cell : cell >= 5 ? cell - 2 : null;
 }
+
+/** The card-icon sprite of a color. */
+function cardIconFor(color: CardColor): string {
+  return `/assets/card-icon/${color}-card-icon.png`;
+}
+
+/** Map a card color to a CardTemplate theme. */
+function cardThemeFor(color: CardColor): CardPreset | string {
+  const presets: Record<CardColor, CardPreset | string> = {
+    gold: 'gold',
+    silver: 'silver',
+    green: 'green',
+    blue: 'blue',
+    bronze: '#B87333',
+    purple: 'purple',
+  };
+  return presets[color];
+}
+
+/**
+ * Map a card color to its Tailwind token classes. The class names are kept
+ * whole (never built by concatenation) so the compiler can see them.
+ */
+function colorClasses(color: CardColor): { text: string; bg: string; bgSoft: string; ring: string } {
+  const map: Record<
+    CardColor,
+    { text: string; bg: string; bgSoft: string; ring: string }
+  > = {
+    gold: { text: 'text-card-gold', bg: 'bg-card-gold', bgSoft: 'bg-card-gold/15', ring: 'ring-card-gold' },
+    silver: { text: 'text-card-silver', bg: 'bg-card-silver', bgSoft: 'bg-card-silver/15', ring: 'ring-card-silver' },
+    green: { text: 'text-card-green', bg: 'bg-card-green', bgSoft: 'bg-card-green/15', ring: 'ring-card-green' },
+    blue: { text: 'text-card-blue', bg: 'bg-card-blue', bgSoft: 'bg-card-blue/15', ring: 'ring-card-blue' },
+    bronze: { text: 'text-card-bronze', bg: 'bg-card-bronze', bgSoft: 'bg-card-bronze/15', ring: 'ring-card-bronze' },
+    purple: { text: 'text-card-purple', bg: 'bg-card-purple', bgSoft: 'bg-card-purple/15', ring: 'ring-card-purple' },
+  };
+  return map[color];
+}
+
+/** A short, nameplate-sized label: the card name without its "The" and the Vietnamese gloss. */
+function cardShortName(card: CardDefinition): string {
+  return card.name.split(' (')[0].replace(/^The /, '');
+}
+
+/** The six tabs, one per color — each tab carries its color's single card. */
+const CARD_TABS: { color: CardColor; card: CardDefinition }[] = CARD_CATALOG.map((card) => ({
+  color: card.color,
+  card,
+}));
 
 /**
  * The pre-match card selection stage.
@@ -49,8 +100,14 @@ export function CardSelectScreen() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [deployment, setDeployment] = useState<RearrangedRole[]>([...DEFAULT_ARRANGEMENT]);
+  const [activeColor, setActiveColor] = useState<CardColor>('gold');
   const autoReadyRef = useRef(false);
   const committedRef = useRef(false);
+
+  const tabs = CARD_TABS;
+  const activeTab = tabs.find((t) => t.color === activeColor) ?? tabs[0];
+  const activeCard = activeTab.card;
+  const activeCardSelected = selected.includes(activeCard.id);
 
   /** Whether the Redeployment (bronze) card is in this side's deck. */
   const hasRedeployment = selected.includes('redeployment');
@@ -182,12 +239,13 @@ export function CardSelectScreen() {
 
   const totalSeconds = Math.ceil(timeLeftMs / 1000);
   const bothDone = myReady && opponentReady;
+  const activeColorClass = colorClasses(activeTab.color);
 
   return (
     <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
-      <div className="bg-surface border border-line rounded-xl p-6 sm:p-8 w-full max-w-2xl">
+      <div className="bg-surface border border-line rounded-xl p-4 sm:p-6 w-full max-w-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-card-purple" />
             <h1 className="text-xl font-bold">Pick Your Cards</h1>
@@ -202,35 +260,125 @@ export function CardSelectScreen() {
           </div>
         </div>
 
-        <p className="text-sm text-text-muted mb-5 text-center">
-          Choose up to {DECK_SIZE} cards (one per color), then press Ready. You may choose fewer.
+        <p className="text-sm text-text-muted mb-4 text-center">
+          Choose up to {DECK_SIZE} cards (one per color). Tap a color, then add the card.
         </p>
 
-        {/* Card grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-          {CARD_CATALOG.map((card) => {
-            const isSelected = selected.includes(card.id);
+        {/* Color tabs — one per card color */}
+        <div
+          role="tablist"
+          aria-label="Card colors"
+          className="flex gap-1.5 mb-4 overflow-x-auto pb-1"
+        >
+          {tabs.map(({ color, card }) => {
+            const isActive = color === activeTab.color;
+            const isPicked = selected.includes(card.id);
+            const c = colorClasses(color);
             return (
               <button
-                key={card.id}
-                onClick={() => toggleCard(card.id)}
-                disabled={myReady}
-                className={`relative rounded-lg border p-3 text-left transition-all disabled:opacity-60 ${
-                  isSelected
-                    ? `border-current ${cardColorClass(card.color, 'selected')}`
-                    : 'border-line bg-surface-raised hover:border-card-blue'
-                }`}
+                key={color}
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveColor(color)}
+                className={`
+                  relative shrink-0 flex flex-col items-center gap-1 rounded-lg border px-3 py-2
+                  text-[11px] font-medium transition-colors
+                  ${isActive ? `${c.bgSoft} ${c.text} border-current` : 'border-line bg-surface-raised text-text-muted hover:text-text'}
+                `}
               >
-                <div className={`mb-2 h-1 w-8 rounded ${cardColorClass(card.color, 'swatch')}`} />
-                <p className="font-semibold text-sm leading-tight">{card.name}</p>
-                <p className="text-xs text-text-muted mt-1 line-clamp-4">{card.description}</p>
-                <div className="absolute top-2 right-2 text-[10px] font-mono text-text-muted">
-                  {card.points}pt
-                </div>
-                {isSelected && <Check className="absolute bottom-2 right-2 w-4 h-4 text-current" />}
+                <span className="relative">
+                  <img src={cardIconFor(color)} alt="" className="w-6 h-6 object-contain" />
+                  {isPicked && (
+                    <span className={`absolute -right-1 -bottom-1 w-3 h-3 rounded-full ${c.bg} border-2 border-bg`} />
+                  )}
+                </span>
+                {color}
               </button>
             );
           })}
+        </div>
+
+        {/* The active card, rendered on the shared card template */}
+        <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
+          <div
+            className={`
+              shrink-0 rounded-xl transition-shadow
+              ${activeCardSelected ? `ring-2 ${activeColorClass.ring} shadow-lg` : 'opacity-90'}
+            `}
+            style={{ width: 'min(46vw, 220px)' }}
+          >
+            <CardTemplate
+              theme={cardThemeFor(activeCard.color)}
+              animated={activeCardSelected}
+              width="100%"
+              footer={cardShortName(activeCard)}
+              onClick={() => toggleCard(activeCard.id)}
+              className="cursor-pointer"
+            >
+              <div className="w-full h-full flex flex-col items-center justify-center gap-4">
+                <img
+                  src={cardIconFor(activeCard.color)}
+                  alt=""
+                  className="w-[52%] h-auto object-contain drop-shadow-lg"
+                />
+                <span
+                  className={`
+                    px-3 py-1 rounded-full text-xs font-bold tracking-wide
+                    ${activeCardSelected ? activeColorClass.bg : 'bg-surface-raised border border-line'}
+                  `}
+                >
+                  {activeCard.points} PTS
+                </span>
+              </div>
+            </CardTemplate>
+          </div>
+
+          <div className="flex-1 min-w-0 text-center sm:text-left">
+            <p className="text-sm text-text-muted leading-relaxed">{activeCard.description}</p>
+            {activeCard.prepEffect && (
+              <p className="mt-2 text-xs text-card-bronze">Applies during deployment, before the game starts.</p>
+            )}
+            <Button
+              variant={activeCardSelected ? 'danger' : 'primary'}
+              onClick={() => toggleCard(activeCard.id)}
+              disabled={myReady || (!activeCardSelected && selected.length >= DECK_SIZE)}
+              className="mt-4"
+            >
+              {activeCardSelected ? (
+                <>
+                  <X className="w-4 h-4 mr-1.5" /> Remove from deck
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4 mr-1.5" /> Add to deck
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* Deck summary */}
+        <div className="flex items-center justify-center gap-2 mb-4">
+          <span className="text-xs text-text-muted">
+            Your deck: {selected.length}/{DECK_SIZE}
+          </span>
+          {selected.length === 0 ? (
+            <span className="text-xs text-text-muted/60">— none yet</span>
+          ) : (
+            selected.map((id) => {
+              const card = getCard(id);
+              if (!card) return null;
+              return (
+                <img
+                  key={id}
+                  src={cardIconFor(card.color)}
+                  alt={card.name}
+                  title={card.name}
+                  className="w-6 h-6 object-contain"
+                />
+              );
+            })
+          )}
         </div>
 
         {hasRedeployment && (
@@ -298,6 +446,12 @@ function RedeploymentPanel({
 }) {
   const [first, setFirst] = useState<number | null>(null);
 
+  // Black sees the board rotated, so show h→a to match their board view.
+  // The underlying cell indices remain file-anchored (a=0 … h=7).
+  const cellOrder = color === 'b'
+    ? [7, 6, 5, 4, 3, 2, 1, 0]
+    : [0, 1, 2, 3, 4, 5, 6, 7];
+
   const handleCellTap = (cell: number) => {
     if (disabled) return;
     const slot = slotIndexForCell(cell);
@@ -329,7 +483,8 @@ function RedeploymentPanel({
         Back-rank arrangement
       </p>
       <div className="grid grid-cols-8 gap-1">
-        {FILE_LETTERS.map((file, cell) => {
+        {cellOrder.map((cell) => {
+          const file = FILE_LETTERS[cell];
           const slot = slotIndexForCell(cell);
           const fixed = slot === null;
           const isPicked = first !== null && slot === first;
@@ -362,20 +517,4 @@ function RedeploymentPanel({
       </p>
     </div>
   );
-}
-
-/**
- * Map a card color to a Tailwind text/background class. The color names come
- * from the theme tokens (--color-card-*).
- */
-function cardColorClass(color: CardColor, kind: 'selected' | 'swatch'): string {
-  const map: Record<CardColor, { selected: string; swatch: string }> = {
-    gold: { selected: 'text-card-gold bg-card-gold/10', swatch: 'bg-card-gold' },
-    silver: { selected: 'text-card-silver bg-card-silver/10', swatch: 'bg-card-silver' },
-    green: { selected: 'text-card-green bg-card-green/10', swatch: 'bg-card-green' },
-    blue: { selected: 'text-card-blue bg-card-blue/10', swatch: 'bg-card-blue' },
-    bronze: { selected: 'text-card-bronze bg-card-bronze/10', swatch: 'bg-card-bronze' },
-    purple: { selected: 'text-card-purple bg-card-purple/10', swatch: 'bg-card-purple' },
-  };
-  return map[color][kind];
 }

@@ -9,6 +9,7 @@ import {
   gridToAlgebraic,
   type GridCoord,
 } from '../../../engine';
+import type { BarrierState } from '../../../types/room';
 
 interface BoardGridProps {
   /** The 10x10 board of piece codes. */
@@ -33,6 +34,12 @@ interface BoardGridProps {
   targetCells?: GridCoord[];
   /** True while a card effect is choosing its target squares. */
   isTargeting?: boolean;
+  /** The ring class for the picked target squares (per-card color). */
+  targetRingClass?: string;
+  /** The badge class for the picked target squares (per-card color). */
+  targetBadgeClass?: string;
+  /** The shared Major Conflict 6x6 boundary. */
+  barrier?: BarrierState | null;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -53,6 +60,9 @@ function BoardGridComponent({
   holes = [],
   targetCells = [],
   isTargeting = false,
+  targetRingClass = 'ring-card-blue',
+  targetBadgeClass = 'bg-card-blue',
+  barrier = null,
 }: BoardGridProps) {
   /*
    * Sizing model
@@ -148,6 +158,10 @@ function BoardGridComponent({
                 const isLastMove = algebraic === lastFrom || algebraic === lastTo;
                 // a8 (top-left) is a light square
                 const isLight = (rowIdx + colIdx) % 2 === 0;
+                const barrierActive = barrier
+                  ? rowIdx >= barrier.box[0] && rowIdx < barrier.box[0] + barrier.box[2] &&
+                    colIdx >= barrier.box[1] && colIdx < barrier.box[1] + barrier.box[3]
+                  : false;
 
                 return (
                   <button
@@ -156,7 +170,7 @@ function BoardGridComponent({
                     disabled={!isInteractive || isHole}
                     aria-label={`${algebraic}${cell ? `, ${cell}` : isHole ? ', hole' : ', empty'}`}
                     className={`
-                      relative aspect-square flex items-center justify-center
+                      relative isolate aspect-square flex items-center justify-center
                       transition-colors duration-150
                       ${isHole
                         ? 'bg-black/60 cursor-not-allowed'
@@ -165,10 +179,17 @@ function BoardGridComponent({
                           : 'bg-square-dark'}
                       ${!isHole && isLastMove ? 'bg-yellow-500/30' : ''}
                       ${!isHole && isSelected ? 'ring-2 ring-card-gold ring-inset' : ''}
-                      ${isTargeting && targetIndex >= 0 ? 'ring-2 ring-card-blue ring-inset' : ''}
+                      ${isTargeting && targetIndex >= 0 ? `ring-2 ${targetRingClass} ring-inset` : ''}
                       ${isHole ? '' : isInteractive ? 'hover:brightness-110 cursor-pointer' : 'cursor-default'}
                     `}
                   >
+                    {barrierActive && (
+                      <span
+                        aria-hidden
+                        className="absolute inset-0 z-0 pointer-events-none"
+                        style={{ backgroundColor: 'rgba(168, 85, 247, 0.28)' }}
+                      />
+                    )}
                     {isValidMove && !isHole && (
                       <span
                         className={`
@@ -197,8 +218,13 @@ function BoardGridComponent({
                         />
                       )
                     )}
+                    {barrier && barrierActive && rowIdx === Math.min(barrier.box[0] + 2, barrier.box[0] + barrier.box[2] - 1) && colIdx === Math.min(barrier.box[1] + 2, barrier.box[1] + barrier.box[3] - 1) && (
+                      <span className="absolute z-10 top-1 left-1 rounded bg-card-purple/80 text-white px-1 text-[9px] font-bold">
+                        {barrier.turnsLeft}
+                      </span>
+                    )}
                     {isTargeting && targetIndex >= 0 && (
-                      <span className="absolute -top-0.5 -left-0.5 min-w-4 h-4 px-1 rounded-full bg-card-blue text-bg text-[10px] font-bold flex items-center justify-center">
+                      <span className={`absolute -top-0.5 -left-0.5 min-w-4 h-4 px-1 rounded-full ${targetBadgeClass} text-bg text-[10px] font-bold flex items-center justify-center`}>
                         {targetIndex + 1}
                       </span>
                     )}

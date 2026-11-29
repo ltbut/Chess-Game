@@ -126,13 +126,13 @@ export interface TransformedPiece {
   color: 'white' | 'black';
 }
 
-/** The 6x6 Major Conflict box, when one is active. */
+/** The 5x5 Major Conflict box, when one is active. */
 export interface BarrierState {
   /** Top-left grid corner and edge size: [row, col, size, size]. */
   box: [number, number, number, number];
   /** The player who cast the barrier. */
   owner: 'white' | 'black';
-  /** Full moves of the owner remaining until the box dissolves (max 10). */
+  /** Owner turns remaining until the box dissolves (max 10). */
   turnsLeft: number;
 }
 

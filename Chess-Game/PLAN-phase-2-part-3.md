@@ -1,13 +1,34 @@
-# Phase 2 — Part 3: The Abyss (B3) — Đã triển khai, CHỜ deploy rules
+# Phase 2 — Part 3: The Abyss (B3) + Small Reinforcements — Đã triển khai, CHỜ deploy rules
 
 > **Trạng thái (2026-07-22):** Code B3 xong: service `useCard` (free action, không đổi lượt,
-> cooldown 15 tick trong `playMove`), `cardLogic.ts` + 18 test, `CardPanel`/`PlayerCardIcons`
+> cooldown 15 tick trong `playMove`), `cardLogic.ts` + test, `CardPanel`/`PlayerCardIcons`
 > (tippy) đã mount trong `MatchScreen` (sidebar desktop + bottom bar mobile),
 > `BoardGrid` render `holes`/`targetCells`, legal moves qua `VariantEngine`,
-> rules `boardState` cho phép card-action không đổi lượt. 97/97 test, tsc 0, build OK.
-> **Còn thiếu: `firebase deploy --only database` (rules mới) + `firebase deploy --only hosting`
-> (bản mobile fix) + reload trang.** Emulator database crash trên Windows
-> (exit 3221225786) nên chưa verify rules bằng emulator — chỉ verify bằng đọc logic rules.
+> rules `boardState` cho phép card-action không đổi lượt. 97/97 test (trước SR), tsc 0, build OK.
+>
+> **Small Reinforcements (xanh lá, 1pt, one-shot, tiêu phí lượt) đã code:**
+> - Quyết định chốt với user: (1) dùng được khi đồng hồ của CHỦ LÁ < 5 phút,
+>   (2) TIÊU PHÍ LƯỢT (đổi lượt + ghi clock như playMove), (3) one-shot ghi
+>   `cardState/<color>/used`, không cooldown, (4) không khóa khai cuộc.
+> - `cardLogic.ts`: thêm `InGameCardId` 'small-reinforcements',
+>   `REINFORCEMENTS_CARD_ID`, `REINFORCEMENTS_CLOCK_THRESHOLD_MS` (300s),
+>   `cardUsed`, `withTurnConsumed` (flip turn FEN + fullmove sau half đen);
+>   `cardUnavailableReason` phân nhánh theo card (Abyss: lock+cooldown, SR: clock gate+used).
+> - `roomService.useCard`: nhánh SR — engine.applyReinforcement (knight|bishop),
+>   viết boardState nguyên node như playMove (rule branch normal-move hợp lệ vì
+>   lastMove.type='card' nhưng turn có đổi → nhánh `newData.turn === đối thủ`),
+>   ghi `used`, `moveHistory`, clock + increment.
+> - `CardPanel`: tile SR (lock "Under 5:00 clock" / "Used"), targeting 1 ô sân nhà,
+>   role picker Mã|Tượng, ring xanh lá trên bàn (`targetRingClass`/`targetBadgeClass`).
+> - `useGameSync.useCard` truyền role + clockMs.
+> - Tests: +8 test (withTurnConsumed, cardUsed, gate SR) → 105/105 pass lúc
+>   classifier còn sống (build/lint chưa chạy lại sau lần sửa cuối — classifier
+>   outage, phải chạy lại: tsc + test + build).
+>
+> **Còn thiếu: `firebase deploy --only database` (rules B3) + `firebase deploy
+> --only hosting` (mobile fix + SR UI) + reload trang.** Emulator database crash
+> trên Windows (exit 3221225786) nên chưa verify rules bằng emulator —
+> SR dùng đúng pattern boardState node của playMove nên không cần sửa rules mới.
 
 ## Context
 
@@ -152,5 +173,43 @@ mình ✓. (Free action không tick — đúng "mỗi lượt người chơi đ�
      của mình bị ảnh hưởng realtime.
   7. Free action: sau khi dùng Abyss, mình vẫn đi được 1 nước quân trong
      cùng lượt đó (turn chưa đổi sau khi dùng thẻ).
+
+### Small Reinforcements (thêm, 2026-07-23)
+- **Unit (mới, đã viết trong `cardLogic.test.ts`):**
+  - `withTurnConsumed`: flip turn; fullmove chỉ tăng sau nửa lượt đen.
+  - `cardUsed`: đọc `used` ở cả dạng mảng lẫn object RTDB.
+  - Gate SR: cho phép khi đồng hồ chủ < 300s; chặn khi = 300s; không có
+    opening lock (lượt 4 vẫn dùng được nếu clock thấp); chặn khi đã `used`.
+- **Manual 2 tab (bắt buộc, ngoài các bước Abyss trên):**
+  1. 2 tab cùng phòng, 1 bên chọn Small Reinforcements (+ lá khác), trận bắt
+     đầu. Lá SR hiện **dim "Under 5:00 clock"** khi đồng hồ còn trên 5 phút.
+  2. Chờ đến khi đồng hồ của mình < 5:00 (test nhanh: tạo phòng 5:00+0 và đi
+     vài nước, hoặc đổi `REINFORCEMENTS_CLOCK_THRESHOLD_MS` tạm). Lá SR sáng
+     (icon Zap xanh lá).
+  3. Click lá SR → hiện banner "Choose 1 ô trống sân nhà" + nút **Mã / Tượng**.
+     Chọn loại quân → click 1 ô trống **trên nửa sân nhà** → ô có ring + badge
+     **xanh lá** (khác xanh dương của Abyss).
+  4. Bấm **Summon** → quân hiện trên ô đó ngay lập tức trên **cả 2 tab**,
+     lượt chuyển sang đối thủ, đồng hồ của mình bị trừ (tiêu phí lượt).
+  5. Click lá SR lần nữa → hiện "Used" và không chọn được (one-shot).
+  6. Click ô đối phương / ô có quân / ô hố → không chọn được (chỉ ô trống sân
+     nhà hợp lệ).
+  7. Edge: nếu quân triệu hồi chiếu hết đối thủ trên lượt flip → ván đóng,
+     màn hình kết quả hiện.
+- **Giới hạn**: client-first; gate đồng hồ đọc từ đồng hồ local (live timer),
+  không phải stored value, để tile sáng đúng thời điểm.
+- **BUG đã sửa (report của user: "dùng SR thì bàn cờ reset + timer đối thủ sai")**:
+  1. `withTurnConsumed` ghi field side-to-move của FEN là `'white'`/`'black'`
+     thay vì `'w'`/`'b'` → FEN vô hiệu → `fenToPosition` trả null →
+     `gameStateFromFen` fallback im lặng về trạng thái ban đầu → board reset
+     + turn ghi sai → timer 2 bên lệch. Đã sửa + regression guard test.
+  2. Lỗi tiềm ẩn có sẵn ở `gameStateFromFen`: đọc `fields[1] === 'black'`
+     (không bao giờ đúng với FEN chuẩn) → mọi FEN đen đều bị coi là trắng.
+     Sửa thành `=== 'b'`; 1 test engine cũ bị encode hành vi sai, đã sửa
+     assertion.
+  3. Lint: 2 effect reset targeting (từ B3) bị rule mới
+     `react-hooks/set-state-in-effect` bắt → đổi sang render-time state
+     adjustment (guard bằng `useState` trigger).
+- Trạng thái cuối: tsc 0, 106/106 test, eslint 0, build OK.
 - **Ghi nhận giới hạn**: client-first — validate client, rules backstop
   turn; không có server authoritative.

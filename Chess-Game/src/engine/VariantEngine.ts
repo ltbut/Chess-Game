@@ -282,6 +282,81 @@ export class VariantEngine {
     };
   }
 
+  /**
+   * Apply Major Conflict: place a 5x5 box around a chosen center square. The
+   * box may contain holes, but must hold at least one non-royal piece of each
+   * color at the moment it is placed. Does not change the FEN or the turn.
+   */
+  applyMajorConflict(
+    center: [number, number],
+    owner: 'white' | 'black',
+    turns: number,
+  ): EffectResult {
+    const [centerRow, centerCol] = center;
+    if (centerRow < 1 || centerRow > 8 || centerCol < 1 || centerCol > 8) {
+      return { ok: false, reason: 'Choose a center on the active board.' };
+    }
+    const row = Math.max(1, centerRow - 2);
+    const col = Math.max(1, centerCol - 2);
+    const bottom = Math.min(8, centerRow + 2);
+    const right = Math.min(8, centerCol + 2);
+    const height = bottom - row + 1;
+    const width = right - col + 1;
+    if (this.effects.barrier) {
+      return { ok: false, reason: 'A Major Conflict box is already active.' };
+    }
+
+    const counts = this.pieceCountsInBox([row, col, height, width]);
+    if (counts.white === 0) {
+      return { ok: false, reason: 'The box needs at least one non-royal white piece.' };
+    }
+    if (counts.black === 0) {
+      return { ok: false, reason: 'The box needs at least one non-royal black piece.' };
+    }
+
+    const effects: VariantEffects = {
+      ...this.effects,
+      barrier: { box: [row, col, height, width], owner, turnsLeft: turns },
+    };
+    return { ok: true, effects };
+  }
+
+  /**
+   * How many non-royal pieces of each color stand inside a 5x5 box. The
+   * royal piece is deliberately excluded: it is exempt from the trap, so it
+   * must not keep a box alive on its own either.
+   */
+  pieceCountsInBox(box: [number, number, number, number]): { white: number; black: number } {
+    const [top, left, height, width] = box;
+    const inBox = new Set<string>();
+    for (let r = top; r < top + height; r++) {
+      for (let c = left; c < left + width; c++) inBox.add(keyOf(r, c));
+    }
+    let white = 0;
+    let black = 0;
+    for (const [sq, piece] of this.pos.board) {
+      if (piece.role === 'king') continue;
+      const coord = squareToGrid(sq);
+      if (!coord) continue;
+      if (!inBox.has(keyOf(coord.row, coord.col))) continue;
+      if (piece.color === 'white') white++;
+      else black++;
+    }
+    return { white, black };
+  }
+
+  /**
+   * Whether the box has dissolved: the owner's ten turns have passed, or one
+   * of the colors has lost every non-royal piece inside it.
+   */
+  barrierDissolved(): boolean {
+    const b = this.effects.barrier;
+    if (!b) return true;
+    if (b.turnsLeft <= 0) return true;
+    const counts = this.pieceCountsInBox(b.box);
+    return counts.white === 0 || counts.black === 0;
+  }
+
   // --- internals -----------------------------------------------------------
 
   /**

@@ -8,6 +8,7 @@
  *
  * The Abyss is a free action: using it does not flip the turn, and it is
  * reusable — it goes on a 15-turn cooldown owned by the player who used it.
+ * Small Reinforcements is a one-shot that consumes the turn.
  */
 
 import { getCard } from '../cards/catalog';
@@ -20,7 +21,37 @@ export const CARD_OPENING_LOCK_FULL_MOVES = 6;
 export const ABYSS_COOLDOWN_TURNS = 15;
 
 /** The ids of card actions implemented in-game. */
-export type InGameCardId = 'abyss';
+export type InGameCardId = 'abyss' | 'small-reinforcements' | 'major-conflict';
+
+
+/** The stable id of the Small Reinforcements card. */
+export const REINFORCEMENTS_CARD_ID = 'small-reinforcements';
+export const MAJOR_CONFLICT_CARD_ID = 'major-conflict';
+export const MAJOR_CONFLICT_TURNS = 10;
+
+/**
+ * Below this clock the Small Reinforcements card may be used. The card is a
+ * one-shot that consumes the turn, so the threshold is the whole gate — there
+ * is no opening lock.
+ */
+export const REINFORCEMENTS_CLOCK_THRESHOLD_MS = 300_000;
+
+/**
+ * Rewrite the FEN of a position so it reflects that `color` has just consumed
+ * a turn: flip the side to move to the opponent (FEN uses 'w'/'b', not the
+ * full words — an invalid field makes the whole FEN unreadable) and advance
+ * the full-move counter when Black's half just finished (the FEN convention:
+ * the full-move number increments after Black's move). The half-move clock is
+ * left untouched; it only resets on a capture or pawn move, which a summon
+ * is not.
+ */
+export function withTurnConsumed(fen: string, color: 'white' | 'black'): string {
+  const fields = fen.split(' ');
+  fields[1] = color === 'white' ? 'b' : 'w';
+  fields[5] =
+    color === 'black' ? String((Number(fields[5]) || 1) + 1) : String(Number(fields[5]) || 1);
+  return fields.join(' ');
+}
 
 /**
  * Realtime Database returns arrays as objects with numeric keys ("0", "1" …),
@@ -65,11 +96,23 @@ export function cardInDeck(
   return toIdArray(side?.deck).includes(cardId);
 }
 
+/** Whether the card is already recorded as used on this side (one-shot cards). */
+export function cardUsed(
+  side: RoomCardSide | undefined,
+  cardId: InGameCardId,
+): boolean {
+  return toIdArray(side?.used).includes(cardId);
+}
+
 /**
  * Why a card action may not be started now, or null when it may.
  *
  * This answers "can this player begin using the card" — it does not validate
- * the chosen target squares (the engine does that against the position).
+ * the chosen target squares (the engine does that against the position). The
+ * per-card gates:
+ *   - The Abyss: locked during the opening, then reusable on a 15-turn cooldown.
+ *   - Small Reinforcements: a one-shot, available only while the owner's clock
+ *     is below the threshold (no opening lock, no cooldown).
  */
 export function cardUnavailableReason(
   room: Room,
@@ -84,7 +127,26 @@ export function cardUnavailableReason(
   const card = getCard(cardId);
   if (!card) return 'That card is not in the catalog.';
   if (!cardInDeck(side, cardId)) return 'That card is not in your deck.';
-  // The opening lock: no card before the sixth full move.
+
+  if (cardId === MAJOR_CONFLICT_CARD_ID) {
+    if (cardUsed(side, cardId)) return `${card.name} has already been used.`;
+    if (boardState.variantState?.barrier) {
+      return 'A Major Conflict box is already active.';
+    }
+    return null;
+  }
+
+  if (cardId === REINFORCEMENTS_CARD_ID) {
+    if (cardUsed(side, cardId)) return `${card.name} has already been used.`;
+    const clockMs = room.players[color]?.timeRemainingMs ?? 0;
+    if (clockMs >= REINFORCEMENTS_CLOCK_THRESHOLD_MS) {
+      const minutes = REINFORCEMENTS_CLOCK_THRESHOLD_MS / 60_000;
+      return `Available once your clock is under ${minutes} minutes.`;
+    }
+    return null;
+  }
+
+  // The Abyss (and any future reusable card): opening lock + cooldown.
   if (boardState.fullMoveNumber < CARD_OPENING_LOCK_FULL_MOVES) {
     return `Cards unlock from move ${CARD_OPENING_LOCK_FULL_MOVES}.`;
   }

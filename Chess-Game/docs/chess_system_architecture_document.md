@@ -653,7 +653,10 @@ Key behaviours:
 - **The Abyss** destroys exactly three empty, non-promotion-rank squares and
   requires the remaining 8x8 board to stay fully connected.
 - **Small Reinforcements** summon a knight or bishop onto an empty square of
-  the summoner's home half, written straight into the FEN.
+  the summoner's home half, written straight into the FEN. One-shot per game
+  (recorded in `cardState.<color>.used`), consumes the turn like a normal move
+  (turn flips, clock is written), and is available only while the owner's
+  clock is under five minutes. A summoned piece may end the game on the flip.
 - **Redeployment** rearranges the six rook/knight/bishop slots of a side's
   back rank at the start of the game; the king and queen stay in place and the
   starting setup must be untouched.

@@ -3,11 +3,17 @@ import {
   ABYSS_COOLDOWN_TURNS,
   cardInDeck,
   cardUnavailableReason,
+  cardUsed,
   CARD_OPENING_LOCK_FULL_MOVES,
   cooldownOf,
+  REINFORCEMENTS_CARD_ID,
+  MAJOR_CONFLICT_CARD_ID,
+  REINFORCEMENTS_CLOCK_THRESHOLD_MS,
   tickCooldowns,
   toIdArray,
+  withTurnConsumed,
 } from './cardLogic';
+import { fenToPosition } from '../engine';
 import type { Room, RoomCardSide } from '../types/room';
 
 /** A minimal card-mode room in progress, white to move on move 6. */
@@ -179,4 +185,117 @@ describe('tickCooldowns', () => {
 
 it('declares a 15-turn cooldown for The Abyss', () => {
   expect(ABYSS_COOLDOWN_TURNS).toBe(15);
+});
+
+describe('withTurnConsumed', () => {
+  it('flips the side to move to the opponent using the single-letter FEN field', () => {
+    const next = withTurnConsumed(
+      'r1bqkbnr/1pp1pppp/2np4/8/4P3/8/PPPP1PPP/RNBQKBNR w KQq - 2 1',
+      'white',
+    );
+    expect(next.split(' ')[1]).toBe('b');
+  });
+
+  it('keeps the full-move number after White consumed its turn', () => {
+    const next = withTurnConsumed('r1bqkbnr/1pp1pppp/2np4/8/4P3/8/PPPP1PPP/RNBQKBNR w KQq - 2 1', 'white');
+    expect(next.split(' ')[5]).toBe('1');
+  });
+
+  it('advances the full-move number after Black consumed its turn', () => {
+    const next = withTurnConsumed('r1bqkbnr/1pp1pppp/2np4/8/4P3/8/PPPP1PPP/RNBQKBNR b KQq - 2 1', 'black');
+    expect(next.split(' ')[5]).toBe('2');
+  });
+
+  it('produces a FEN that parses back into a valid position', () => {
+    // A regression guard: an invalid side-to-move field used to make the
+    // whole FEN unreadable and silently reset the game to the starting setup.
+    const fen = 'r1bqkbnr/1pp1pppp/2np4/8/4P3/8/PPPP1PPP/RNBQKBNR b KQq - 2 1';
+    const next = withTurnConsumed(fen, 'black');
+    expect(fenToPosition(next)).not.toBeNull();
+  });
+});
+
+describe('Major Conflict gate', () => {
+  it('allows the unused card and rejects it after use or while active', () => {
+    const room = roomOverrides();
+    room.cardState.white.deck = [MAJOR_CONFLICT_CARD_ID];
+    expect(cardUnavailableReason(room, 'white', MAJOR_CONFLICT_CARD_ID)).toBeNull();
+    room.cardState.white.used = [MAJOR_CONFLICT_CARD_ID];
+    expect(cardUnavailableReason(room, 'white', MAJOR_CONFLICT_CARD_ID)).toContain('already been used');
+    room.cardState.white.used = [];
+    room.boardState!.variantState.barrier = { box: [1, 1, 6, 6], owner: 'white', turnsLeft: 10 };
+    expect(cardUnavailableReason(room, 'white', MAJOR_CONFLICT_CARD_ID)).toContain('already active');
+  });
+});
+
+describe('cardUsed', () => {
+  it('reads the used list in both array and RTDB-object shape', () => {
+    const side: RoomCardSide = {
+      deck: [REINFORCEMENTS_CARD_ID],
+      used: [REINFORCEMENTS_CARD_ID],
+      cooldowns: {},
+      ready: true,
+    };
+    expect(cardUsed(side, REINFORCEMENTS_CARD_ID)).toBe(true);
+    const rtShape = { deck: [], used: { 0: 'abyss' }, cooldowns: {}, ready: false } as unknown as RoomCardSide;
+    expect(cardUsed(rtShape, 'abyss')).toBe(true);
+    expect(cardUsed(rtShape, REINFORCEMENTS_CARD_ID)).toBe(false);
+    expect(cardUsed(undefined, REINFORCEMENTS_CARD_ID)).toBe(false);
+  });
+});
+
+describe('cardUnavailableReason — Small Reinforcements', () => {
+  it('allows the card when the owner clock is below the 5 minute threshold', () => {
+    const room = roomOverrides();
+    room.cardState.white = {
+      deck: [REINFORCEMENTS_CARD_ID],
+      used: [],
+      cooldowns: {},
+      ready: true,
+    };
+    room.players.white!.timeRemainingMs = REINFORCEMENTS_CLOCK_THRESHOLD_MS - 1;
+    expect(cardUnavailableReason(room, 'white', REINFORCEMENTS_CARD_ID)).toBeNull();
+  });
+
+  it('rejects the card while the clock is still at the threshold', () => {
+    const room = roomOverrides();
+    room.cardState.white = {
+      deck: [REINFORCEMENTS_CARD_ID],
+      used: [],
+      cooldowns: {},
+      ready: true,
+    };
+    room.players.white!.timeRemainingMs = REINFORCEMENTS_CLOCK_THRESHOLD_MS;
+    expect(cardUnavailableReason(room, 'white', REINFORCEMENTS_CARD_ID)).toBe(
+      'Available once your clock is under 5 minutes.',
+    );
+  });
+
+  it('has no opening lock: a 5th move with a low clock is fine', () => {
+    const room = roomOverrides();
+    room.cardState.white = {
+      deck: [REINFORCEMENTS_CARD_ID],
+      used: [],
+      cooldowns: {},
+      ready: true,
+    };
+    room.boardState!.turn = 'white';
+    room.boardState!.fullMoveNumber = 4;
+    room.players.white!.timeRemainingMs = 10_000;
+    expect(cardUnavailableReason(room, 'white', REINFORCEMENTS_CARD_ID)).toBeNull();
+  });
+
+  it('rejects the card once it has been used', () => {
+    const room = roomOverrides();
+    room.cardState.white = {
+      deck: [REINFORCEMENTS_CARD_ID],
+      used: [REINFORCEMENTS_CARD_ID],
+      cooldowns: {},
+      ready: true,
+    };
+    room.players.white!.timeRemainingMs = 10_000;
+    expect(cardUnavailableReason(room, 'white', REINFORCEMENTS_CARD_ID)).toBe(
+      'Small Reinforcements has already been used.',
+    );
+  });
 });

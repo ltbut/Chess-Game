@@ -105,7 +105,7 @@ export function gameStateFromFen(fen: string): GameState {
     return createInitialGameState();
   }
   const fields = fen.split(' ');
-  const turn = fields[1] === 'black' ? 'black' : 'white';
+  const turn = fields[1] === 'b' ? 'black' : 'white';
   const halfmoves = Number(fields[4]) || 0;
   const fullmoves = Number(fields[5]) || 1;
 

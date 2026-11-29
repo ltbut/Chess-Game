@@ -21,6 +21,7 @@ import {
   type MoveRequest,
 } from '../../engine';
 import { toIdArray, type InGameCardId } from '../../services/cardLogic';
+import type { SummonRole } from '../../components/hud/CardPanel';
 import 'tippy.js/dist/tippy.css';
 import { Flag, Handshake, Crown, User, Wifi } from 'lucide-react';
 
@@ -85,6 +86,9 @@ export function MatchScreen() {
   // Card targeting: which card is being aimed and the squares picked so far.
   const [targetingCard, setTargetingCard] = useState<InGameCardId | null>(null);
   const [targetCells, setTargetCells] = useState<GridCoord[]>([]);
+  const [cardTargetError, setCardTargetError] = useState<string | null>(null);
+  const [majorConflictCenter, setMajorConflictCenter] = useState<GridCoord | null>(null);
+  const [summonRole, setSummonRole] = useState<SummonRole | null>(null);
   const [cardPending, setCardPending] = useState(false);
 
   // The squares destroyed by card effects, kept as "row,col" keys.
@@ -204,6 +208,35 @@ export function MatchScreen() {
         return;
       }
 
+      // Major Conflict selects the center of a clipped 5x5 box.
+      if (targetingCard === 'major-conflict') {
+        if (row < 1 || row > 8 || col < 1 || col > 8) return;
+        setCardTargetError(null);
+        const cells: GridCoord[] = [];
+        const top = Math.max(1, row - 2);
+        const bottom = Math.min(8, row + 2);
+        const left = Math.max(1, col - 2);
+        const right = Math.min(8, col + 2);
+        for (let r = top; r <= bottom; r += 1) {
+          for (let c = left; c <= right; c += 1) cells.push({ row: r, col: c });
+        }
+        setTargetCells(cells);
+        setMajorConflictCenter({ row, col });
+        return;
+      }
+
+      // While targeting Small Reinforcements, a click picks the single empty
+      // square the summoned piece lands on — it must be on your home half.
+      if (targetingCard === 'small-reinforcements') {
+        const key = `${row},${col}`;
+        if (holes.includes(key) || board[row]?.[col]) return;
+        const homeRows =
+          myColor === 'white' ? row >= 5 && row <= 8 : row >= 1 && row <= 4;
+        if (!homeRows) return;
+        setTargetCells([{ row, col }]);
+        return;
+      }
+
       const cell: GridCoord = { row, col };
       const piece = board[row]?.[col] ?? '';
       const isOwnPiece = piece.startsWith(myColor === 'white' ? 'w' : 'b');
@@ -265,6 +298,9 @@ export function MatchScreen() {
     (cardId: InGameCardId) => {
       setTargetingCard(cardId);
       setTargetCells([]);
+      setCardTargetError(null);
+      setMajorConflictCenter(null);
+      setSummonRole(null);
       // A targeting click must not start from a piece selection.
       setSelection({ fen: positionFen, cell: null, moves: [] });
     },
@@ -274,33 +310,72 @@ export function MatchScreen() {
   const handleCancelTargeting = useCallback(() => {
     setTargetingCard(null);
     setTargetCells([]);
+    setCardTargetError(null);
+    setSummonRole(null);
   }, []);
 
-  const handleConfirmAbyss = useCallback(async () => {
-    if (targetingCard !== 'abyss' || targetCells.length !== 3 || cardPending) return;
-    setCardPending(true);
-    const targets: GridPair[] = targetCells.map(({ row, col }) => [row, col]);
-    const ok = await actions.useCard('abyss', targets);
-    setCardPending(false);
-    if (ok) {
-      setTargetingCard(null);
-      setTargetCells([]);
+  const handleConfirmCard = useCallback(async () => {
+    if (targetingCard === 'major-conflict') {
+      if (!majorConflictCenter || cardPending) return;
+      setCardPending(true);
+      const ok = await actions.useCard('major-conflict', [[majorConflictCenter.row, majorConflictCenter.col]]);
+      setCardPending(false);
+      if (ok) {
+        setTargetingCard(null);
+        setTargetCells([]);
+        setCardTargetError(null);
+      }
+      return;
     }
-  }, [actions, targetingCard, targetCells, cardPending]);
 
-  // Leave targeting as soon as it stops being the local player's turn.
-  useEffect(() => {
+    if (targetingCard === 'abyss') {
+      if (targetCells.length !== 3 || cardPending) return;
+      setCardPending(true);
+      const targets: GridPair[] = targetCells.map(({ row, col }) => [row, col]);
+      const ok = await actions.useCard('abyss', targets);
+      setCardPending(false);
+      if (ok) {
+        setTargetingCard(null);
+        setTargetCells([]);
+      }
+      return;
+    }
+
+    if (targetingCard === 'small-reinforcements') {
+      if (targetCells.length !== 1 || !summonRole || cardPending) return;
+      setCardPending(true);
+      const target: GridPair[] = targetCells.map(({ row, col }) => [row, col]);
+      const ok = await actions.useCard('small-reinforcements', target, summonRole, myTimer.remainingMs);
+      setCardPending(false);
+      if (ok) {
+        setTargetingCard(null);
+        setTargetCells([]);
+        setSummonRole(null);
+      }
+      return;
+    }
+  }, [actions, targetingCard, targetCells, cardPending, majorConflictCenter, summonRole, myTimer.remainingMs]);
+
+  // Reset targeting when it stops being the local player's turn or the game
+  // ends, and drop picked squares when the position changes (a card just
+  // landed, the opponent moved, ...). Both adjust state during render,
+  // guarded by the trigger values, so they converge in one re-render and
+  // never run as a post-paint effect.
+  const [gate, setGate] = useState({ myTurn: isMyTurn, over: isGameOver });
+  if (gate.myTurn !== isMyTurn || gate.over !== isGameOver) {
+    setGate({ myTurn: isMyTurn, over: isGameOver });
     if (!isMyTurn || isGameOver) {
       setTargetingCard(null);
       setTargetCells([]);
+      setSummonRole(null);
     }
-  }, [isMyTurn, isGameOver]);
-
-  // A card that just landed (or an opponent-side event) changed the board:
-  // drop any still-picked target squares.
-  useEffect(() => {
+  }
+  const [lastTargetFen, setLastTargetFen] = useState(positionFen);
+  if (lastTargetFen !== positionFen) {
+    setLastTargetFen(positionFen);
     setTargetCells([]);
-  }, [positionFen]);
+    setSummonRole(null);
+  }
 
   const handleResign = useCallback(async () => {
     if (!window.confirm('Are you sure you want to resign?')) return;
@@ -402,6 +477,7 @@ export function MatchScreen() {
             <div ref={boardRef} className="flex-1 min-h-0">
               <BoardGrid
                 board={board}
+                barrier={room.boardState?.variantState?.barrier ?? null}
                 onCellClick={handleCellClick}
                 selectedCell={selectedCell}
                 validMoves={validMoves}
@@ -409,8 +485,22 @@ export function MatchScreen() {
                 isInteractive={isMyTurn && !isGameOver && !cardPending}
                 isFlipped={isFlipped}
                 holes={holes}
-                targetCells={targetingCard === 'abyss' ? targetCells : []}
-                isTargeting={targetingCard === 'abyss'}
+                targetCells={targetingCard ? targetCells : []}
+                isTargeting={Boolean(targetingCard)}
+                targetRingClass={
+                  targetingCard === 'major-conflict'
+                    ? 'ring-card-purple'
+                    : targetingCard === 'small-reinforcements'
+                      ? 'ring-card-green'
+                      : 'ring-card-blue'
+                }
+                targetBadgeClass={
+                  targetingCard === 'major-conflict'
+                    ? 'bg-card-purple'
+                    : targetingCard === 'small-reinforcements'
+                      ? 'bg-card-green'
+                      : 'bg-card-blue'
+                }
               />
             </div>
           </div>
@@ -422,11 +512,16 @@ export function MatchScreen() {
               isMyTurn={isMyTurn}
               isGameOver={isGameOver}
               fullMoveNumber={room.boardState?.fullMoveNumber ?? 1}
+              clockMs={myTimer.remainingMs}
+              majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
               targetCount={targetCells.length}
+              summonRole={summonRole}
+              targetError={cardTargetError}
               pending={cardPending}
               onStartTargeting={handleStartTargeting}
-              onConfirm={() => void handleConfirmAbyss()}
+              onSummonRole={setSummonRole}
+              onConfirm={() => void handleConfirmCard()}
               onCancel={handleCancelTargeting}
             />
             <div className="bg-surface border border-line rounded-lg p-3">
@@ -528,11 +623,16 @@ export function MatchScreen() {
               isMyTurn={isMyTurn}
               isGameOver={isGameOver}
               fullMoveNumber={room.boardState?.fullMoveNumber ?? 1}
+              clockMs={myTimer.remainingMs}
+              majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
               targetCount={targetCells.length}
+              summonRole={summonRole}
+              targetError={cardTargetError}
               pending={cardPending}
               onStartTargeting={handleStartTargeting}
-              onConfirm={() => void handleConfirmAbyss()}
+              onSummonRole={setSummonRole}
+              onConfirm={() => void handleConfirmCard()}
               onCancel={handleCancelTargeting}
             />
           </div>

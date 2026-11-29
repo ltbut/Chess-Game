@@ -96,7 +96,7 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     color: 'purple',
     points: 5,
     description:
-      'Kết giới 6x6 giam các quân bên trong; quân bên trong không ra được, tự tan sau tối đa 10 lượt mỗi bên.',
+      'Kết giới tối đa 5x5 giam các quân bên trong; chọn ô trung tâm, vùng bị cắt theo biên, tự tan sau tối đa 10 lượt.',
   },
 ];
 

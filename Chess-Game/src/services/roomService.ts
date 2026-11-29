@@ -16,6 +16,7 @@ import {
   applyMoveToState,
   createInitialGameState,
   gameStateFromFen,
+  gridToAlgebraic,
   type GameOutcome,
   type MoveRequest,
 } from '../engine';
@@ -41,8 +42,12 @@ import { VariantEngine } from '../engine/VariantEngine';
 import {
   ABYSS_COOLDOWN_TURNS,
   cardUnavailableReason,
+  REINFORCEMENTS_CARD_ID,
+  MAJOR_CONFLICT_CARD_ID,
+  MAJOR_CONFLICT_TURNS,
   tickCooldowns,
   toIdArray,
+  withTurnConsumed,
   type InGameCardId,
 } from './cardLogic';
 
@@ -451,6 +456,20 @@ class RoomService {
       ...(request.promotion ? { promotion: request.promotion } : {}),
     };
 
+    const activeBarrier = room.boardState.variantState?.barrier;
+    let barrierAfterMove = activeBarrier;
+    if (activeBarrier) {
+      const candidate = activeBarrier.owner === color
+        ? { ...activeBarrier, turnsLeft: activeBarrier.turnsLeft - 1 }
+        : activeBarrier;
+      const barrierEngine = new VariantEngine(applied.state.fen, {
+        holes: toIdArray(room.boardState.gridConfig?.holes),
+        transformed: room.boardState.variantState?.transformed ?? {},
+        barrier: candidate,
+      });
+      barrierAfterMove = barrierEngine.barrierDissolved() ? null : candidate;
+    }
+
     const patch: Record<string, unknown> = {
       boardState: {
         ...applied.state,
@@ -473,7 +492,7 @@ class RoomService {
           hiddenPieces: room.boardState.variantState?.hiddenPieces ?? {},
           activeBarriers: room.boardState.variantState?.activeBarriers ?? [],
           transformed: room.boardState.variantState?.transformed ?? {},
-          barrier: room.boardState.variantState?.barrier ?? null,
+          barrier: barrierAfterMove ?? null,
         },
       },
       [`moveHistory/${moveNumber}`]: move,
@@ -497,8 +516,9 @@ class RoomService {
     }
 
     // A normal move consumes one of the player's turns, so tick each of their
-    // in-deck card cooldowns in the same atomic patch. Card actions themselves
-    // are free and do not tick this counter.
+    // in-deck card cooldowns in the same atomic patch. Card actions are free
+    // and do not tick this counter. (The Major Conflict lifetime is consumed
+    // in the boardState patch above, only on the owner's normal turns.)
     const cooldownsAfterMove = tickCooldowns(room.cardState?.[color]);
     for (const [cardId, remaining] of Object.entries(cooldownsAfterMove)) {
       patch[`cardState/${color}/cooldowns/${cardId}`] = remaining;
@@ -510,15 +530,22 @@ class RoomService {
   }
 
   /**
-   * Use a card as a free action during the owner's turn. The Abyss currently
-   * creates three holes and starts its per-player 15-turn cooldown; the turn
-   * and clock remain unchanged.
+   * Use an in-game card during the owner's turn.
+   *
+   * The Abyss is a free action: it creates three holes and starts a 15-turn
+   * cooldown, leaving the turn and clock untouched. Small Reinforcements is
+   * a one-shot that *consumes* the turn — it summons a knight or bishop onto
+   * an empty home-half square, flips the turn, writes the clock, and records
+   * the card as used. The role and the remaining clock are only relevant to
+   * the latter; they are omitted for The Abyss.
    */
   async useCard(
     roomId: string,
     playerUid: string,
     cardId: InGameCardId,
     targets: [number, number][],
+    role?: 'knight' | 'bishop',
+    clockMs?: number,
   ): Promise<RoomMove> {
     const room = await this.getRoom(roomId);
     if (!room) throw new Error('This room does not exist.');
@@ -528,17 +555,111 @@ class RoomService {
     const reason = cardUnavailableReason(room, color, cardId);
     if (reason) throw new Error(reason);
 
-    const currentHoles = toIdArray(room.boardState.gridConfig?.holes);
     const effects = {
-      holes: currentHoles,
+      holes: toIdArray(room.boardState.gridConfig?.holes),
       transformed: room.boardState.variantState?.transformed ?? {},
       barrier: room.boardState.variantState?.barrier ?? null,
     };
     const engine = new VariantEngine(room.boardState.fen, effects);
+    const timestamp = Date.now();
+    const moveNumber = Object.keys(room.moveHistory ?? {}).length;
+
+    if (cardId === MAJOR_CONFLICT_CARD_ID) {
+      if (targets.length !== 1) throw new Error('Choose a corner for the 6x6 box.');
+      const result = engine.applyMajorConflict(targets[0], color, MAJOR_CONFLICT_TURNS);
+      if (!result.ok) throw new Error(result.reason);
+      const move: RoomMove = {
+        from: '', to: gridToAlgebraic(targets[0][0], targets[0][1]),
+        san: 'Major Conflict', type: 'card', cardId, by: playerUid, timestamp,
+      };
+      const used = toIdArray(room.cardState?.[color]?.used);
+      if (!used.includes(cardId)) used.push(cardId);
+      const patch: Record<string, unknown> = {
+        'boardState/variantState/barrier': result.effects.barrier,
+        'boardState/lastMove': move,
+        [`cardState/${color}/used`]: used,
+        [`moveHistory/${moveNumber}`]: move,
+        'metadata/updatedAt': timestamp,
+      };
+      await update(this.roomRef(roomId), patch);
+      return move;
+    }
+
+    if (cardId === REINFORCEMENTS_CARD_ID) {
+      if (!role) throw new Error('Choose which piece to summon.');
+      const result = engine.applyReinforcement(color, targets[0], role);
+      if (!result.ok) throw new Error(result.reason);
+      if (!result.fen) throw new Error('Reinforcements produced no position.');
+
+      // The card consumes the turn: flip the FEN to the opponent's side,
+      // advance the move counters, and derive the fresh board state from it.
+      const nextFen = withTurnConsumed(result.fen, color);
+      const next = gameStateFromFen(nextFen);
+
+      const targetAlgebraic = gridToAlgebraic(targets[0][0], targets[0][1]);
+      const move: RoomMove = {
+        from: '',
+        to: targetAlgebraic,
+        san: `Small Reinforcements (${role})`,
+        type: 'card',
+        cardId,
+        by: playerUid,
+        timestamp,
+      };
+
+      const used = toIdArray(room.cardState?.[color]?.used);
+      if (!used.includes(cardId)) used.push(cardId);
+
+      // Written as one boardState node, exactly like playMove, so the
+      // database rule evaluates the merged node the same way.
+      const patch: Record<string, unknown> = {
+        boardState: {
+          fen: next.fen,
+          turn: next.turn,
+          fullMoveNumber: next.fullMoveNumber,
+          halfMoveClock: next.halfMoveClock,
+          lastMove: move,
+          isCheck: next.isCheck,
+          isGameOver: next.isGameOver,
+          gridConfig: {
+            minRow: room.boardState.gridConfig?.minRow ?? createPhase1GridConfig().minRow,
+            maxRow: room.boardState.gridConfig?.maxRow ?? createPhase1GridConfig().maxRow,
+            minCol: room.boardState.gridConfig?.minCol ?? createPhase1GridConfig().minCol,
+            maxCol: room.boardState.gridConfig?.maxCol ?? createPhase1GridConfig().maxCol,
+            holes: toIdArray(room.boardState.gridConfig?.holes),
+          },
+          variantState: room.boardState.variantState ?? createEmptyVariantState(),
+        },
+        [`cardState/${color}/used`]: used,
+        [`moveHistory/${moveNumber}`]: move,
+        'metadata/updatedAt': timestamp,
+      };
+
+      // A consumed turn spends the clock, exactly like a normal move.
+      if (clockMs !== undefined) {
+        const increment = room.metadata.timeControl.incrementMs ?? 0;
+        patch[`players/${color}/timeRemainingMs`] =
+          Math.max(0, Math.round(clockMs)) + increment;
+      }
+
+      // A summoned piece can give the opponent a mate or stalemate on the
+      // flip: close the game out of the position, like a normal move.
+      if (next.isGameOver) {
+        patch['metadata/status'] = 'completed';
+        patch['metadata/winner'] =
+          next.outcome === 'checkmate' ? color : 'draw';
+        patch['metadata/terminationReason'] = toTerminationReason(
+          next.outcome as Exclude<GameOutcome, 'ongoing'>,
+        );
+      }
+
+      await update(this.roomRef(roomId), patch);
+      return move;
+    }
+
     const result = engine.applyAbyss(targets);
     if (!result.ok) throw new Error(result.reason);
 
-    const timestamp = Date.now();
     const move: RoomMove = {
       from: '',
       to: '',
@@ -548,7 +669,6 @@ class RoomService {
       by: playerUid,
       timestamp,
     };
-    const moveNumber = Object.keys(room.moveHistory ?? {}).length;
     const existingCooldowns = room.cardState?.[color]?.cooldowns ?? {};
     const cooldowns = {
       ...existingCooldowns,

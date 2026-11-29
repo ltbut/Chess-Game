@@ -47,8 +47,17 @@ export interface GameActions {
   offerDraw: () => Promise<boolean>;
   /** Accept the opponent's draw offer. */
   acceptDraw: () => Promise<boolean>;
-  /** Use a card as a free action during the owner's turn. */
-  useCard: (cardId: InGameCardId, targets: [number, number][]) => Promise<boolean>;
+  /**
+   * Use a card during the owner's turn. `role` is which piece Small
+   * Reinforcements summons; `clockMs` writes the clock, which only matters
+   * for the turn-consuming card.
+   */
+  useCard: (
+    cardId: InGameCardId,
+    targets: [number, number][],
+    role?: 'knight' | 'bishop',
+    clockMs?: number,
+  ) => Promise<boolean>;
   /** Store the remaining time on the clock. */
   syncClock: (timeRemainingMs: number) => Promise<void>;
   /** Clear the current error. */
@@ -169,11 +178,16 @@ export function useGameSync(roomId: string, currentUser: RoomPlayerIdentity | nu
   }, [roomId, currentUser]);
 
   const useCard = useCallback(
-    async (cardId: InGameCardId, targets: [number, number][]): Promise<boolean> => {
+    async (
+      cardId: InGameCardId,
+      targets: [number, number][],
+      role?: 'knight' | 'bishop',
+      clockMs?: number,
+    ): Promise<boolean> => {
       if (!roomId || !currentUser) return false;
       setError(null);
       try {
-        await roomService.useCard(roomId, currentUser.uid, cardId, targets);
+        await roomService.useCard(roomId, currentUser.uid, cardId, targets, role, clockMs);
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'The card could not be used.';

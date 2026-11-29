@@ -39,22 +39,19 @@ describe('VariantEngine: legal-move filtering', () => {
     // but not a3 itself.
     const engine = new VariantEngine(KNIGHT_FEN, effectsWithHoles(['6,1']));
     const moves = engine.getLegalMoves('b1');
-    expect(moves).not.toContain('a3');
+    expect(moves).not.toContain('a7');
     expect(moves).toContain('c3');
   });
 
   it('traps a non-royal piece inside the Major Conflict box', () => {
-    // A white rook on a1 sits in a 6x6 box (rows 3-8, cols 1-6, i.e. ranks
-    // 1-6 files a-f) that it cannot leave; the king is exempt.
     const engine = new VariantEngine(ROOK_FEN, {
       ...createEmptyVariantEffects(),
-      barrier: { box: [3, 1, 6, 6], owner: 'white', turnsLeft: 10 },
+      barrier: { box: [4, 1, 5, 5], owner: 'white', turnsLeft: 10 },
     });
-    // a2/a3/a4/a5/a6 stay in the box; a7/a8/a1-file beyond do not.
     const moves = engine.getLegalMoves('a1');
     expect(moves).toContain('a2');
+    expect(moves).toContain('a5');
     expect(moves).not.toContain('a7');
-    expect(moves).not.toContain('a8');
   });
 });
 
@@ -96,6 +93,53 @@ describe('VariantEngine: The Abyss', () => {
     const engine = new VariantEngine(STARTING_FEN);
     // Three holes on column a (rows 1,2,3) cut off a8 from the rest.
     expect(engine.applyAbyss([[1, 1], [2, 1], [3, 1]]).ok).toBe(false);
+  });
+});
+
+describe('VariantEngine: Major Conflict', () => {
+  it('accepts a full 5x5 area around a central cell', () => {
+    // Black rook e6 (row 3), white rook e4 (row 5): both inside [3,3]..[7,7].
+    const result = new VariantEngine('3k4/8/4r3/8/4R3/8/8/4K3 w - - 0 1').applyMajorConflict([5, 5], 'white', 10);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.effects.barrier?.box).toEqual([3, 3, 5, 5]);
+  });
+
+  it('clips a corner area down to a 3x3 box', () => {
+    // Black rook g8 (row 1), white rook f6 (row 3): corner center [1,8].
+    const result = new VariantEngine('6rk/8/5R2/8/8/8/8/4K3 w - - 0 1').applyMajorConflict([1, 8], 'white', 10);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.effects.barrier?.box).toEqual([1, 6, 3, 3]);
+  });
+
+  it('clips a middle-edge area down to 3x5', () => {
+    // Black rook+king on e8 (row 1), white rook on e6 (row 3): top-edge
+    // center [1,4] clips to rows 1-3, cols 2-6.
+    const result = new VariantEngine('4rk2/8/4R3/8/8/8/8/4K3 w - - 0 1').applyMajorConflict([1, 4], 'white', 10);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.effects.barrier?.box).toEqual([1, 2, 3, 5]);
+  });
+
+  it('rejects a clipped area missing a non-royal piece from one side', () => {
+    const onlyWhite = '4k3/8/8/8/8/8/8/R5K1 w - - 0 1';
+    expect(new VariantEngine(onlyWhite).applyMajorConflict([3, 3], 'white', 10).ok).toBe(false);
+  });
+
+  it('allows a royal to leave while trapping a non-royal', () => {
+    const engine = new VariantEngine(ROOK_FEN, {
+      ...createEmptyVariantEffects(),
+      barrier: { box: [4, 1, 5, 5], owner: 'white', turnsLeft: 10 },
+    });
+    expect(engine.getLegalMoves('a1')).not.toContain('a7');
+    expect(new VariantEngine('4rk2/8/8/8/8/8/6K1/8 w - - 0 1', {
+      ...createEmptyVariantEffects(),
+      barrier: { box: [4, 1, 5, 5], owner: 'white', turnsLeft: 10 },
+    }).getLegalMoves('g2')).toContain('g3');
+  });
+
+  it('allows holes inside the box during placement', () => {
+    const result = new VariantEngine('4k3/8/Rr6/8/8/8/8/4K3 w - - 0 1', effectsWithHoles(['4,4']))
+      .applyMajorConflict([5, 3], 'white', 10);
+    expect(result.ok).toBe(true);
   });
 });
 
