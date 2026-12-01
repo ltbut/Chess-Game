@@ -1,4 +1,7 @@
 /* Custom animations */
+@keyframes tower-range-dash {
+  to { stroke-dashoffset: -2.7; }
+}
 @keyframes fall {
   0% {
     transform: translateY(-100vh) rotate(0deg);

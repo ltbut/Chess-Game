@@ -598,6 +598,9 @@ export function MatchScreen() {
                 holes={holes}
                 transformed={room.boardState?.variantState?.transformed ?? {}}
                 skillCells={specialSkill?.stage === 'select-destination' ? charmerDestinations : []}
+                towerRangeSquare={specialSquare && room.boardState?.variantState?.transformed?.[specialSquare]?.cardId === 'tower' ? specialSquare : null}
+                towerRangeColor={room.boardState?.variantState?.transformed?.[specialSquare ?? '']?.color}
+                localColor={myColor}
                 targetCells={targetingCard ? (transformationTarget ? [transformationTarget] : []) : specialSkill?.target ? [specialSkill.target] : specialSkill?.victim ? [specialSkill.victim] : []}
                 isTargeting={Boolean(targetingCard || specialSkill)}
                 targetRingClass={

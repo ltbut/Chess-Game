@@ -21,6 +21,7 @@ import {
 } from '../../engine/deployment';
 import type { Room } from '../../types/room';
 import { Check, Loader2, Sparkles, Timer, X } from 'lucide-react';
+import { CardDetails } from './CardDetails';
 
 /** The eight back-rank files, shown left to right. */
 const FILE_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -101,13 +102,13 @@ export function CardSelectScreen() {
   const [now, setNow] = useState(() => Date.now());
   const [deployment, setDeployment] = useState<RearrangedRole[]>([...DEFAULT_ARRANGEMENT]);
   const [activeColor, setActiveColor] = useState<CardColor>('gold');
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const autoReadyRef = useRef(false);
   const committedRef = useRef(false);
 
   const tabs = CARD_TABS;
   const activeTab = tabs.find((t) => t.color === activeColor) ?? tabs[0];
-  const activeCard = activeTab.card;
-  const activeCardSelected = selected.includes(activeCard.id);
+  const detailCard = (detailCardId ? getCard(detailCardId) : null) ?? activeTab.card;
 
   /** Whether the Redeployment (bronze) card is in this side's deck. */
   const hasRedeployment = selected.includes('redeployment');
@@ -219,14 +220,23 @@ export function CardSelectScreen() {
 
   const toggleCard = useCallback(
     (id: string) => {
-      if (myReady) return;
+      setDetailCardId(id);
+      if (myReady || timeLeftMs <= 0) return;
+      setError('');
       setSelected((prev) => {
+        const card = getCard(id);
+        if (!card) return prev;
         if (prev.includes(id)) return prev.filter((c) => c !== id);
-        if (prev.length >= DECK_SIZE) return prev;
+        const sameColor = prev.find((selectedId) => getCard(selectedId)?.color === card.color);
+        if (sameColor) return [...prev.filter((selectedId) => selectedId !== sameColor), id];
+        if (prev.length >= DECK_SIZE) {
+          setError('Deck full. Remove a card first.');
+          return prev;
+        }
         return [...prev, id];
       });
     },
-    [myReady],
+    [myReady, timeLeftMs],
   );
 
   if (!room) {
@@ -239,7 +249,6 @@ export function CardSelectScreen() {
 
   const totalSeconds = Math.ceil(timeLeftMs / 1000);
   const bothDone = myReady && opponentReady;
-  const activeColorClass = colorClasses(activeTab.color);
 
   return (
     <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
@@ -261,7 +270,7 @@ export function CardSelectScreen() {
         </div>
 
         <p className="text-sm text-text-muted mb-4 text-center">
-          Choose up to {DECK_SIZE} cards (one per color). Tap a color, then add the card.
+          Choose up to {DECK_SIZE} cards (one per color). Click a card to add or remove it.
         </p>
 
         {/* Color tabs — one per card color */}
@@ -298,64 +307,46 @@ export function CardSelectScreen() {
           })}
         </div>
 
-        {/* The active card, rendered on the shared card template */}
-        <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
-          <div
-            className={`
-              shrink-0 rounded-xl transition-shadow
-              ${activeCardSelected ? `ring-2 ${activeColorClass.ring} shadow-lg` : 'opacity-90'}
-            `}
-            style={{ width: 'min(46vw, 220px)' }}
-          >
-            <CardTemplate
-              theme={cardThemeFor(activeCard.color)}
-              animated={activeCardSelected}
-              width="100%"
-              footer={cardShortName(activeCard)}
-              onClick={() => toggleCard(activeCard.id)}
-              className="cursor-pointer"
-            >
-              <div className="w-full h-full flex flex-col items-center justify-center gap-4">
-                <img
-                  src={cardIconFor(activeCard.color)}
-                  alt=""
-                  className="w-[52%] h-auto object-contain drop-shadow-lg"
-                />
-                <span
-                  className={`
-                    px-3 py-1 rounded-full text-xs font-bold tracking-wide
-                    ${activeCardSelected ? activeColorClass.bg : 'bg-surface-raised border border-line'}
-                  `}
-                >
-                  {activeCard.points} PTS
-                </span>
-              </div>
-            </CardTemplate>
-          </div>
+        <div className="grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="min-w-0">
+            <div className="grid max-h-[min(58vh,640px)] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label={`${activeColor} cards`}>
+              {tabs.filter(({ color }) => color === activeColor).map(({ card }) => {
+                const picked = selected.includes(card.id);
+                const c = colorClasses(card.color);
+                return (
+                  <div key={card.id} className={`relative rounded-xl transition hover:-translate-y-0.5 ${picked ? `ring-2 ${c.ring} shadow-lg` : ''}`}>
+                    <CardTemplate
+                      theme={cardThemeFor(card.color)}
+                      animated={picked}
+                      width="100%"
+                      footer={cardShortName(card)}
+                      onClick={() => toggleCard(card.id)}
+                      className="cursor-pointer focus-within:ring-2 focus-within:ring-card-gold"
+                    >
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-2">
+                        <img src={cardIconFor(card.color)} alt="" className="h-auto w-[55%] object-contain drop-shadow-lg" />
+                        <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${picked ? c.bg : 'border border-line bg-surface-raised'}`}>{card.points} PTS</span>
+                      </div>
+                    </CardTemplate>
+                    {picked && <span className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full ${c.bg} text-bg`}><Check className="h-3 w-3" /></span>}
+                    <button type="button" aria-label={`View ${card.name} details`} onClick={(event) => { event.stopPropagation(); setDetailCardId(card.id); }} className="absolute bottom-2 right-2 rounded-full bg-bg/80 px-2 py-0.5 text-xs text-text-muted hover:text-text focus:outline-none focus:ring-2 focus:ring-card-gold">i</button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
-          <div className="flex-1 min-w-0 text-center sm:text-left">
-            <p className="text-sm text-text-muted leading-relaxed">{activeCard.description}</p>
-            {activeCard.prepEffect && (
-              <p className="mt-2 text-xs text-card-bronze">Applies during deployment, before the game starts.</p>
-            )}
-            <Button
-              variant={activeCardSelected ? 'danger' : 'primary'}
-              onClick={() => toggleCard(activeCard.id)}
-              disabled={myReady || (!activeCardSelected && selected.length >= DECK_SIZE)}
-              className="mt-4"
-            >
-              {activeCardSelected ? (
-                <>
-                  <X className="w-4 h-4 mr-1.5" /> Remove from deck
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4 mr-1.5" /> Add to deck
-                </>
-              )}
-            </Button>
-          </div>
+          <aside className="hidden max-h-[min(70vh,760px)] overflow-y-auto rounded-xl border border-line bg-surface-raised/60 p-3 lg:block">
+            <CardDetails card={detailCard} selected={Boolean(detailCard && selected.includes(detailCard.id))} />
+          </aside>
         </div>
+
+        {detailCard && (
+          <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-line bg-surface p-4 shadow-2xl lg:hidden">
+            <button type="button" onClick={() => setDetailCardId(null)} aria-label="Close card details" className="absolute right-3 top-3 text-text-muted hover:text-text"><X className="h-5 w-5" /></button>
+            <CardDetails card={detailCard} selected={selected.includes(detailCard.id)} />
+          </div>
+        )}
 
         {/* Deck summary */}
         <div className="flex items-center justify-center gap-2 mb-4">

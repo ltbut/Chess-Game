@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import { Piece } from './Piece';
 import {
@@ -7,6 +7,7 @@ import {
   ACTIVE_MIN_COL,
   ACTIVE_MIN_ROW,
   gridToAlgebraic,
+  algebraicToGrid,
   type GridCoord,
 } from '../../../engine';
 import type { BarrierState, TransformedPiece } from '../../../types/room';
@@ -44,6 +45,10 @@ interface BoardGridProps {
   transformed?: Record<string, TransformedPiece>;
   /** Special-skill destinations/victim squares to highlight. */
   skillCells?: GridCoord[];
+  /** Selected Tower range center and owner perspective. */
+  towerRangeSquare?: string | null;
+  towerRangeColor?: 'white' | 'black';
+  localColor?: 'white' | 'black' | null;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -51,6 +56,12 @@ const RANKS = [8, 7, 6, 5, 4, 3, 2, 1] as const;
 
 /** The width of the rank-label gutter on the left. */
 const GUTTER = '1.25rem';
+const TOWER_RANGE_RADIUS = 2;
+const TOWER_RANGE_STROKE = '#22C55E';
+const TOWER_RANGE_ENEMY_STROKE = '#EF4444';
+const TOWER_RANGE_DASH = '0.8 0.55';
+const TOWER_RANGE_SPEED = '1.8s';
+const TOWER_RANGE_STROKE_WIDTH = 3; // px, via vector-effect: non-scaling-stroke.
 
 function BoardGridComponent({
   board,
@@ -69,7 +80,26 @@ function BoardGridComponent({
   barrier = null,
   transformed = {},
   skillCells = [],
+  towerRangeSquare = null,
+  towerRangeColor,
+  localColor,
 }: BoardGridProps) {
+  const towerCenter = towerRangeSquare ? algebraicToGrid(towerRangeSquare) : null;
+  const towerRange = towerCenter
+    ? {
+        top: Math.max(ACTIVE_MIN_ROW, towerCenter.row - TOWER_RANGE_RADIUS),
+        bottom: Math.min(ACTIVE_MAX_ROW, towerCenter.row + TOWER_RANGE_RADIUS),
+        left: Math.max(ACTIVE_MIN_COL, towerCenter.col - TOWER_RANGE_RADIUS),
+        right: Math.min(ACTIVE_MAX_COL, towerCenter.col + TOWER_RANGE_RADIUS),
+      }
+    : null;
+  const rangeTop = towerRange ? towerRange.top - ACTIVE_MIN_ROW : 0;
+  const rangeLeft = towerRange ? towerRange.left - ACTIVE_MIN_COL : 0;
+  const rangeHeight = towerRange ? towerRange.bottom - towerRange.top + 1 : 0;
+  const rangeWidth = towerRange ? towerRange.right - towerRange.left + 1 : 0;
+  const towerStroke = towerRangeColor && localColor && towerRangeColor !== localColor
+    ? TOWER_RANGE_ENEMY_STROKE
+    : TOWER_RANGE_STROKE;
   /*
    * Sizing model
    * ------------
@@ -136,9 +166,34 @@ function BoardGridComponent({
 
           {/* Active 8x8 board - its own container so pieces scale with it */}
           <div
-            className="grid grid-cols-8 gap-0 border-2 border-line rounded-lg overflow-hidden shadow-2xl shadow-black/50 aspect-square"
+            className="relative grid grid-cols-8 gap-0 border-2 border-line rounded-lg overflow-hidden shadow-2xl shadow-black/50 aspect-square"
             style={{ containerType: 'size' }}
           >
+            {towerRange && (
+              <svg
+                className="absolute inset-0 z-20 pointer-events-none"
+                viewBox="0 0 8 8"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <rect
+                  x={isFlipped ? 8 - rangeLeft - rangeWidth : rangeLeft}
+                  y={isFlipped ? 8 - rangeTop - rangeHeight : rangeTop}
+                  width={rangeWidth}
+                  height={rangeHeight}
+                  fill="none"
+                  stroke={towerStroke}
+                  strokeWidth={TOWER_RANGE_STROKE_WIDTH}
+                  vectorEffect="non-scaling-stroke"
+                  strokeDasharray={TOWER_RANGE_DASH}
+                  style={
+                    {
+                      animation: `tower-range-dash ${TOWER_RANGE_SPEED} linear infinite`,
+                    } as CSSProperties
+                  }
+                />
+              </svg>
+            )}
             {ranks.map((_, ar) => {
               // When the board is flipped the top display row is the far
               // back rank (white's), so grid rows run 8→1 instead of 1→8;
