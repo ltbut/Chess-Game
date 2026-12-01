@@ -55,6 +55,44 @@ describe('VariantEngine: legal-move filtering', () => {
   });
 });
 
+describe('VariantEngine: transformed pieces', () => {
+  it('transforms only the matching own base piece', () => {
+    const effects = createEmptyVariantEffects();
+    const engine = new VariantEngine(ROOK_FEN, effects);
+    const result = engine.applyTransformation('white', 'tower', 'a1');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.effects.transformed.a1).toMatchObject({ cardId: 'tower', color: 'white', baseRole: 'rook' });
+    expect(engine.applyTransformation('white', 'charmer', 'a1').ok).toBe(false);
+  });
+
+  it('keeps Tower stationary and destroys a non-royal enemy in range', () => {
+    const effects: VariantEffects = {
+      ...createEmptyVariantEffects(),
+      transformed: { a1: { cardId: 'tower', color: 'white', baseRole: 'rook' } },
+    };
+    // Black knight b1 sits a file away from the Tower on a1.
+    const engine = new VariantEngine('4rk2/8/8/8/8/8/8/Rn2K3 w - - 0 1', effects);
+    expect(engine.getLegalMoves('a1')).toEqual([]);
+    // e8 is outside the 5x5 range...
+    const result = engine.applyTowerSkill('white', 'a1', 'e8');
+    expect(result.ok).toBe(false);
+    // ...but the knight on b1 is not.
+    const valid = engine.applyTowerSkill('white', 'a1', 'b1');
+    expect(valid.ok).toBe(true);
+  });
+
+  it('lets Charmer control a non-capturing enemy move', () => {
+    const fen = '4k3/8/8/8/8/8/5n2/6K1 b - - 0 1';
+    const effects: VariantEffects = {
+      ...createEmptyVariantEffects(),
+      transformed: { g1: { cardId: 'charmer', color: 'white', baseRole: 'pawn' } },
+    };
+    const engine = new VariantEngine(fen, effects);
+    const result = engine.applyCharmerSkill('white', 'g1', 'f2', 'd3');
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe('VariantEngine: The Abyss', () => {
   it('turns three empty squares into holes', () => {
     const engine = new VariantEngine(STARTING_FEN);

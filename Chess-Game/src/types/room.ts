@@ -124,6 +124,8 @@ export interface TransformedPiece {
   cardId: string;
   /** The color of the transformed piece. */
   color: 'white' | 'black';
+  /** The original chess role retained for persistence and capture rules. */
+  baseRole: 'rook' | 'pawn';
 }
 
 /** The 5x5 Major Conflict box, when one is active. */

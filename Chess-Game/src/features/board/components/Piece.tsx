@@ -1,5 +1,7 @@
 import { memo } from 'react';
-import { pieceImage, type PieceCode } from './pieceImages';
+import { pieceImage, transformedPieceImage, type PieceCode } from './pieceImages';
+import type { TransformedPiece } from '../../../types/room';
+import { getCard } from '../../../cards/catalog';
 
 interface PieceProps {
   /** The piece code, for example 'wk'. */
@@ -8,6 +10,8 @@ interface PieceProps {
   isInCheck?: boolean;
   /** True when the piece is the last one to have moved. */
   isHighlighted?: boolean;
+  /** The persistent special-piece state for this square, when present. */
+  transformed?: TransformedPiece;
 }
 
 /**
@@ -17,7 +21,11 @@ interface PieceProps {
  * container query units on the parent, so the piece fills the square without
  * a fixed pixel size.
  */
-function PieceComponent({ piece, isInCheck, isHighlighted }: PieceProps) {
+function PieceComponent({ piece, isInCheck, isHighlighted, transformed }: PieceProps) {
+  const sprite = transformed ? getCard(transformed.cardId)?.transformedSprite : undefined;
+  const image = sprite && transformed
+    ? transformedPieceImage(transformed.color, sprite)
+    : pieceImage(piece);
   return (
     <span
       className="pointer-events-none select-none flex items-center justify-center w-full h-full"
@@ -30,7 +38,7 @@ function PieceComponent({ piece, isInCheck, isHighlighted }: PieceProps) {
       }}
     >
       <img
-        src={pieceImage(piece)}
+        src={image}
         alt=""
         draggable={false}
         className="w-[92%] h-[92%] object-contain"

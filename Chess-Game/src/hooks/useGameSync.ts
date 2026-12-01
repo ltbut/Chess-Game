@@ -57,6 +57,8 @@ export interface GameActions {
     targets: [number, number][],
     role?: 'knight' | 'bishop',
     clockMs?: number,
+    specialAction?: 'transform' | 'skill',
+    victimSquare?: string,
   ) => Promise<boolean>;
   /** Store the remaining time on the clock. */
   syncClock: (timeRemainingMs: number) => Promise<void>;
@@ -183,11 +185,13 @@ export function useGameSync(roomId: string, currentUser: RoomPlayerIdentity | nu
       targets: [number, number][],
       role?: 'knight' | 'bishop',
       clockMs?: number,
+      specialAction?: 'transform' | 'skill',
+      victimSquare?: string,
     ): Promise<boolean> => {
       if (!roomId || !currentUser) return false;
       setError(null);
       try {
-        await roomService.useCard(roomId, currentUser.uid, cardId, targets, role, clockMs);
+        await roomService.useCard(roomId, currentUser.uid, cardId, targets, role, clockMs, specialAction, victimSquare);
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'The card could not be used.';

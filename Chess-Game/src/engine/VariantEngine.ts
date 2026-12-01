@@ -112,7 +112,12 @@ export class VariantEngine {
     const from: GridPair = [fromCoord.row, fromCoord.col];
 
     const dests: string[] = [];
-    for (const toSq of this.pos.dests(fromSq)) {
+    const fromKey = this.squareToString(fromSq);
+    const transformed = this.effects.transformed[fromKey];
+    const candidateSquares = transformed?.cardId === 'charmer'
+      ? this.adjacentSquares(from)
+      : this.pos.dests(fromSq);
+    for (const toSq of candidateSquares) {
       const toCoord = squareToGrid(toSq);
       if (!toCoord) continue;
       const to: GridPair = [toCoord.row, toCoord.col];
@@ -120,8 +125,18 @@ export class VariantEngine {
       // Nothing lands on a hole.
       if (this.holeSet.has(keyOf(to[0], to[1]))) continue;
 
-      // Sliding pieces: holes block the path like a piece would.
+      // Charmer follows king movement but cannot move onto a friendly piece.
+      // Its skill is separate; normal movement remains a legal chess move.
+      if (transformed?.cardId === 'charmer') {
+        const destinationPiece = this.pos.board.get(toSq);
+        if (destinationPiece?.color === this.pos.board.get(fromSq)?.color) continue;
+      }
+
+      // A Tower is a stationary special piece.
+      if (transformed?.cardId === 'tower') continue;
       const role = this.pos.board.get(fromSq)?.role;
+
+      // Sliding pieces: holes block the path like a piece would.
       if (role === 'rook' || role === 'bishop' || role === 'queen') {
         const blocked = pathSquares(from, to).some(
           ([r, c]) => this.holeSet.has(keyOf(r, c)),
@@ -137,6 +152,127 @@ export class VariantEngine {
       dests.push(this.squareToString(toSq));
     }
     return dests;
+  }
+
+  /** Apply a normal move using variant movement rules, including Charmer. */
+  applyNormalMove(fromSquare: string, toSquare: string): EffectResult {
+    const from = parseSquare(fromSquare);
+    const to = parseSquare(toSquare);
+    if (from === undefined || to === undefined) return { ok: false, reason: 'Invalid move square.' };
+    const legal = this.getLegalMoves(fromSquare);
+    if (!legal.includes(toSquare)) return { ok: false, reason: 'Illegal move' };
+    const moving = this.pos.board.get(from);
+    if (!moving) return { ok: false, reason: 'No piece on the source square.' };
+    this.pos.board.take(from);
+    this.pos.board.take(to);
+    this.pos.board.set(to, moving);
+    const setup = this.pos.toSetup();
+    setup.turn = setup.turn === 'white' ? 'black' : 'white';
+    const next = Chess.fromSetup(setup);
+    if (next.isErr) return { ok: false, reason: 'Move produced an invalid position.' };
+    const transformed = { ...this.effects.transformed };
+    const moved = transformed[fromSquare];
+    delete transformed[fromSquare];
+    if (moved) transformed[toSquare] = moved;
+    return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()) };
+  }
+
+  /** Standard chess legal moves, without transformed movement overrides. */
+  private getStandardLegalMoves(square: string): string[] {
+    const parsed = parseSquare(square);
+    if (parsed === undefined) return [];
+    const dests: string[] = [];
+    for (const sq of this.pos.dests(parsed)) dests.push(this.squareToString(sq));
+    return dests;
+  }
+
+  /** Apply The Tower skill by removing one enemy non-royal piece in range. */
+  applyTowerSkill(owner: 'white' | 'black', towerSquare: string, targetSquare: string): EffectResult {
+    const tower = this.effects.transformed[towerSquare];
+    const target = parseSquare(targetSquare);
+    if (!tower || tower.cardId !== 'tower' || tower.color !== owner) {
+      return { ok: false, reason: 'Choose your transformed Tower.' };
+    }
+    if (target === undefined) return { ok: false, reason: 'Invalid target square.' };
+    const targetPiece = this.pos.board.get(target);
+    if (!targetPiece || targetPiece.color === owner || targetPiece.role === 'king') {
+      return { ok: false, reason: 'Tower can only destroy an enemy non-royal piece.' };
+    }
+    if (!this.isWithinRange(towerSquare, targetSquare, 2)) {
+      return { ok: false, reason: 'The target must be within Tower range.' };
+    }
+    this.pos.board.take(target);
+    const next = Chess.fromSetup(this.pos.toSetup());
+    if (next.isErr) return { ok: false, reason: 'Tower produced an invalid position.' };
+    const transformed = { ...this.effects.transformed };
+    delete transformed[targetSquare];
+    return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()) };
+  }
+
+  /** Apply The Charmer skill by moving an enemy piece one legal move. */
+  applyCharmerSkill(
+    owner: 'white' | 'black',
+    charmerSquare: string,
+    victimSquare: string,
+    destinationSquare: string,
+  ): EffectResult {
+    const charmer = this.effects.transformed[charmerSquare];
+    const victim = parseSquare(victimSquare);
+    const destination = parseSquare(destinationSquare);
+    if (!charmer || charmer.cardId !== 'charmer' || charmer.color !== owner) {
+      return { ok: false, reason: 'Choose your transformed Charmer.' };
+    }
+    if (victim === undefined || destination === undefined) return { ok: false, reason: 'Invalid Charmer target.' };
+    if (!this.isWithinRange(charmerSquare, victimSquare, 2)) return { ok: false, reason: 'The target must be within Charmer range.' };
+    const victimPiece = this.pos.board.get(victim);
+    const destinationPiece = this.pos.board.get(destination);
+    if (!victimPiece || victimPiece.color === owner || victimPiece.role === 'king') {
+      return { ok: false, reason: 'Charmer can control an enemy non-royal piece only.' };
+    }
+    // The controlled piece may move only to an empty square. Charmer never
+    // permits captures, including captures of the controller's pieces.
+    if (destinationPiece) {
+      return { ok: false, reason: 'The controlled piece cannot capture any piece.' };
+    }
+    const controlledEffects: VariantEffects = {
+      ...this.effects,
+      // The controlled side must be evaluated as the side to move. The FEN
+      // turn is replaced below so chessops validates the victim's own checks.
+      transformed: this.effects.transformed,
+    };
+    const controlledFen = this.positionFen().replace(/ ([wb]) /, ` ${victimPiece.color === 'white' ? 'w' : 'b'} `);
+    const legal = new VariantEngine(controlledFen, controlledEffects).getStandardLegalMoves(victimSquare);
+    if (!legal.includes(destinationSquare)) return { ok: false, reason: 'The controlled piece must make a legal non-capturing move.' };
+    this.pos.board.take(victim);
+    this.pos.board.set(destination, victimPiece);
+    const next = Chess.fromSetup(this.pos.toSetup());
+    if (next.isErr) return { ok: false, reason: 'Charmer produced an invalid position.' };
+    const transformed = { ...this.effects.transformed };
+    const moved = transformed[victimSquare];
+    delete transformed[victimSquare];
+    if (moved && !destinationPiece) transformed[destinationSquare] = moved;
+    return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()) };
+  }
+
+  /** Apply a permanent card transformation to one of the owner's pieces. */
+  applyTransformation(color: 'white' | 'black', cardId: 'tower' | 'charmer', square: string): EffectResult {
+    const parsed = parseSquare(square);
+    if (parsed === undefined) return { ok: false, reason: 'Invalid transformation square.' };
+    const piece = this.pos.board.get(parsed);
+    if (!piece || piece.color !== color) return { ok: false, reason: 'Choose one of your own pieces.' };
+    const expectedRole = cardId === 'tower' ? 'rook' : 'pawn';
+    if (piece.role !== expectedRole) return { ok: false, reason: `The ${cardId} must transform a ${expectedRole}.` };
+    if (this.effects.transformed[square]) return { ok: false, reason: 'That piece is already transformed.' };
+    return {
+      ok: true,
+      effects: {
+        ...this.effects,
+        transformed: {
+          ...this.effects.transformed,
+          [square]: { cardId, color, baseRole: expectedRole },
+        },
+      },
+    };
   }
 
   /** Grid-coordinate version of {@link getLegalMoves}, for the board UI. */
@@ -358,6 +494,31 @@ export class VariantEngine {
   }
 
   // --- internals -----------------------------------------------------------
+
+  private positionFen(): string {
+    return positionToFen(this.pos);
+  }
+
+  private adjacentSquares([row, col]: GridPair): number[] {
+    const squares: number[] = [];
+    for (let dr = -1; dr <= 1; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        if (dr === 0 && dc === 0) continue;
+        const square = squareOf(row + dr, col + dc);
+        if (square) squares.push(square);
+      }
+    }
+    return squares;
+  }
+
+  private isWithinRange(from: string, to: string, radius: number): boolean {
+    const fromSquare = parseSquare(from);
+    const toSquare = parseSquare(to);
+    if (fromSquare === undefined || toSquare === undefined) return false;
+    const a = squareToGrid(fromSquare);
+    const b = squareToGrid(toSquare);
+    return Boolean(a && b && Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col)) <= radius);
+  }
 
   /**
    * Whether a move is trapped by the barrier: a non-royal piece inside the

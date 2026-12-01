@@ -19,7 +19,9 @@ import {
   gridToAlgebraic,
   type GameOutcome,
   type MoveRequest,
+  type MoveResult,
 } from '../engine';
+import { parseSquare } from 'chessops/util';
 import {
   createEmptyCardState,
   createEmptyVariantState,
@@ -30,6 +32,7 @@ import {
   type RoomPlayer,
   type RoomTimeControl,
   type TerminationReason,
+  type TransformedPiece,
 } from '../types/room';
 import { getCard, isValidDeck } from '../cards/catalog';
 import {
@@ -41,6 +44,10 @@ import {
 import { VariantEngine } from '../engine/VariantEngine';
 import {
   ABYSS_COOLDOWN_TURNS,
+  CHARMER_CARD_ID,
+  CHARMER_COOLDOWN_TURNS,
+  TOWER_CARD_ID,
+  TOWER_COOLDOWN_TURNS,
   cardUnavailableReason,
   REINFORCEMENTS_CARD_ID,
   MAJOR_CONFLICT_CARD_ID,
@@ -53,6 +60,30 @@ import {
 
 /** How long the pre-match card selection stage lasts, in milliseconds. */
 export const CARD_SELECT_MS = 30_000;
+
+/** Move or clear transformed state alongside a normal chess move.
+ *
+ * A transformed piece that moves keeps its special state on the new square.
+ * A transformed piece that is captured by any mover loses it. The `from` and
+ * `to` keys are independent: a mover may capture a transformed piece without
+ * the mover itself being transformed.
+ */
+export function transformedAfterMoveState(
+  transformed: Record<string, TransformedPiece>,
+  from: string,
+  to: string,
+  captured: boolean,
+): Record<string, TransformedPiece> {
+  const next = { ...transformed };
+  const moved = next[from];
+  delete next[from];
+  if (moved) {
+    next[to] = moved;
+  } else if (captured) {
+    delete next[to];
+  }
+  return next;
+}
 
 /** Convert the engine's outcome names to the RTDB room schema. */
 function toTerminationReason(outcome: Exclude<GameOutcome, 'ongoing'>): TerminationReason {
@@ -435,7 +466,40 @@ class RoomService {
       throw new Error('It is not your turn.');
     }
 
-    const applied = applyMoveToState(room.boardState, request, playerUid, Date.now());
+    const effects = {
+      holes: toIdArray(room.boardState.gridConfig?.holes),
+      transformed: room.boardState.variantState?.transformed ?? {},
+      barrier: room.boardState.variantState?.barrier ?? null,
+    };
+    const hasVariant = effects.holes.length > 0 || Object.keys(effects.transformed).length > 0 || Boolean(effects.barrier);
+    const applied: ReturnType<typeof applyMoveToState> = hasVariant
+      ? (() => {
+          const engine = new VariantEngine(room.boardState.fen, effects);
+          const fromSquare = parseSquare(request.from);
+          const toSquare = parseSquare(request.to);
+          if (fromSquare === undefined || toSquare === undefined) return { ok: false as const, reason: 'Invalid move square.' };
+          const positionPiece = engine.getPosition().board.get(fromSquare);
+          if (!positionPiece || positionPiece.color !== color) return { ok: false as const, reason: 'It is not your piece.' };
+          const captured = engine.getPosition().board.get(toSquare);
+          const result = engine.applyNormalMove(request.from, request.to);
+          if (!result.ok || !result.fen) return { ok: false as const, reason: result.ok ? 'Move produced no position.' : result.reason };
+          const next = gameStateFromFen(result.fen);
+          const moveResult: MoveResult = {
+            san: `${request.from}-${request.to}`,
+            isValid: true,
+            capturedPiece: captured ? `${captured.color === 'white' ? 'w' : 'b'}${captured.role}` : undefined,
+            newFen: result.fen,
+            isCheck: false,
+            isCheckmate: false,
+            isStalemate: false,
+            isInsufficientMaterial: false,
+            isFiftyMoveRule: false,
+            isThreefoldRepetition: false,
+            nextTurn: room.boardState.turn === 'white' ? 'black' : 'white',
+          };
+          return { ok: true as const, state: next, result: moveResult };
+        })()
+      : applyMoveToState(room.boardState, request, playerUid, Date.now());
     if (!applied.ok) {
       throw new Error(applied.reason);
     }
@@ -458,6 +522,13 @@ class RoomService {
 
     const activeBarrier = room.boardState.variantState?.barrier;
     let barrierAfterMove = activeBarrier;
+    const transformedBeforeMove = room.boardState.variantState?.transformed ?? {};
+    const transformedAfterMove = transformedAfterMoveState(
+      transformedBeforeMove,
+      request.from,
+      request.to,
+      Boolean(applied.result.capturedPiece),
+    );
     if (activeBarrier) {
       const candidate = activeBarrier.owner === color
         ? { ...activeBarrier, turnsLeft: activeBarrier.turnsLeft - 1 }
@@ -491,7 +562,7 @@ class RoomService {
           },
           hiddenPieces: room.boardState.variantState?.hiddenPieces ?? {},
           activeBarriers: room.boardState.variantState?.activeBarriers ?? [],
-          transformed: room.boardState.variantState?.transformed ?? {},
+          transformed: transformedAfterMove,
           barrier: barrierAfterMove ?? null,
         },
       },
@@ -546,13 +617,15 @@ class RoomService {
     targets: [number, number][],
     role?: 'knight' | 'bishop',
     clockMs?: number,
+    specialAction: 'transform' | 'skill' = 'skill',
+    victimSquare?: string,
   ): Promise<RoomMove> {
     const room = await this.getRoom(roomId);
     if (!room) throw new Error('This room does not exist.');
     if (!room.boardState) throw new Error('The game has not started yet.');
     const color = this.getPlayerColor(room, playerUid);
     if (!color) throw new Error('You are not a player in this room.');
-    const reason = cardUnavailableReason(room, color, cardId);
+    const reason = cardUnavailableReason(room, color, cardId, specialAction);
     if (reason) throw new Error(reason);
 
     const effects = {
@@ -563,6 +636,63 @@ class RoomService {
     const engine = new VariantEngine(room.boardState.fen, effects);
     const timestamp = Date.now();
     const moveNumber = Object.keys(room.moveHistory ?? {}).length;
+
+    if (cardId === TOWER_CARD_ID || cardId === CHARMER_CARD_ID) {
+      if (targets.length !== 1) throw new Error('Choose the special piece square.');
+      const square = gridToAlgebraic(targets[0][0], targets[0][1]);
+      const transformed = room.boardState.variantState?.transformed ?? {};
+      const ownSpecial = Object.entries(transformed).find(
+        ([key, piece]) => key === square && piece.cardId === cardId && piece.color === color,
+      );
+
+      if (specialAction === 'transform') {
+        if (ownSpecial) throw new Error('That card already has a transformed piece.');
+        const result = engine.applyTransformation(color, cardId, square);
+        if (!result.ok) throw new Error(result.reason);
+        const move: RoomMove = {
+          from: square, to: square, san: `${cardId} transformation`, type: 'card', cardId, by: playerUid, timestamp,
+        };
+        const nextFen = withTurnConsumed(room.boardState.fen, color);
+        const next = gameStateFromFen(nextFen);
+        const patch: Record<string, unknown> = {
+          boardState: {
+            ...next,
+            lastMove: move,
+            gridConfig: { ...createPhase1GridConfig(), holes: toIdArray(room.boardState.gridConfig?.holes) },
+            variantState: { ...(room.boardState.variantState ?? createEmptyVariantState()), transformed: result.effects.transformed },
+          },
+          [`cardState/${color}/used`]: Array.from(new Set([...toIdArray(room.cardState?.[color]?.used), cardId])),
+          [`moveHistory/${moveNumber}`]: move,
+          'metadata/updatedAt': timestamp,
+        };
+        if (clockMs !== undefined) patch[`players/${color}/timeRemainingMs`] = Math.max(0, Math.round(clockMs)) + (room.metadata.timeControl.incrementMs ?? 0);
+        await update(this.roomRef(roomId), patch);
+        return move;
+      }
+
+      const special = Object.entries(transformed).find(([, piece]) => piece.cardId === cardId && piece.color === color);
+      if (!special) throw new Error(`Use ${cardId} transformation before its skill.`);
+      if (cardId === CHARMER_CARD_ID && !victimSquare) {
+        throw new Error('Choose a skill target.');
+      }
+      const target = gridToAlgebraic(targets[0][0], targets[0][1]);
+      const result = cardId === TOWER_CARD_ID
+        ? engine.applyTowerSkill(color, special[0], target)
+        : engine.applyCharmerSkill(color, special[0], victimSquare!, target);
+      if (!result.ok || !result.fen) throw new Error(result.ok ? 'Skill produced no position.' : result.reason);
+      const next = gameStateFromFen(withTurnConsumed(result.fen, color));
+      const cooldown = cardId === TOWER_CARD_ID ? TOWER_COOLDOWN_TURNS : CHARMER_COOLDOWN_TURNS;
+      const move: RoomMove = { from: special[0], to: target, san: `${cardId} skill`, type: 'card', cardId, by: playerUid, timestamp };
+      const patch: Record<string, unknown> = {
+        boardState: { ...next, lastMove: move, gridConfig: { ...createPhase1GridConfig(), holes: toIdArray(room.boardState.gridConfig?.holes) }, variantState: { ...(room.boardState.variantState ?? createEmptyVariantState()), transformed: result.effects.transformed } },
+        [`cardState/${color}/cooldowns/${cardId}`]: cooldown,
+        [`moveHistory/${moveNumber}`]: move,
+        'metadata/updatedAt': timestamp,
+      };
+      if (clockMs !== undefined) patch[`players/${color}/timeRemainingMs`] = Math.max(0, Math.round(clockMs)) + (room.metadata.timeControl.incrementMs ?? 0);
+      await update(this.roomRef(roomId), patch);
+      return move;
+    }
 
     if (cardId === MAJOR_CONFLICT_CARD_ID) {
       if (targets.length !== 1) throw new Error('Choose a corner for the 6x6 box.');

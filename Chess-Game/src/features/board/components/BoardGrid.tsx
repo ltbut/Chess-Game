@@ -9,7 +9,7 @@ import {
   gridToAlgebraic,
   type GridCoord,
 } from '../../../engine';
-import type { BarrierState } from '../../../types/room';
+import type { BarrierState, TransformedPiece } from '../../../types/room';
 
 interface BoardGridProps {
   /** The 10x10 board of piece codes. */
@@ -40,6 +40,10 @@ interface BoardGridProps {
   targetBadgeClass?: string;
   /** The shared Major Conflict 6x6 boundary. */
   barrier?: BarrierState | null;
+  /** Transformed pieces keyed by algebraic square. */
+  transformed?: Record<string, TransformedPiece>;
+  /** Special-skill destinations/victim squares to highlight. */
+  skillCells?: GridCoord[];
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -63,6 +67,8 @@ function BoardGridComponent({
   targetRingClass = 'ring-card-blue',
   targetBadgeClass = 'bg-card-blue',
   barrier = null,
+  transformed = {},
+  skillCells = [],
 }: BoardGridProps) {
   /*
    * Sizing model
@@ -154,6 +160,9 @@ function BoardGridComponent({
                 const isValidMove = validMoves.some(
                   (m) => m.row === rowIdx && m.col === colIdx
                 );
+                const isSkillCell = skillCells.some(
+                  (m) => m.row === rowIdx && m.col === colIdx
+                );
                 const isCheck = checkSquare?.row === rowIdx && checkSquare?.col === colIdx;
                 const isLastMove = algebraic === lastFrom || algebraic === lastTo;
                 // a8 (top-left) is a light square
@@ -180,6 +189,7 @@ function BoardGridComponent({
                       ${!isHole && isLastMove ? 'bg-yellow-500/30' : ''}
                       ${!isHole && isSelected ? 'ring-2 ring-card-gold ring-inset' : ''}
                       ${isTargeting && targetIndex >= 0 ? `ring-2 ${targetRingClass} ring-inset` : ''}
+                      ${isSkillCell ? 'ring-2 ring-card-gold ring-inset' : ''}
                       ${isHole ? '' : isInteractive ? 'hover:brightness-110 cursor-pointer' : 'cursor-default'}
                     `}
                   >
@@ -213,6 +223,7 @@ function BoardGridComponent({
                       cell && (
                         <Piece
                           piece={cell}
+                          transformed={transformed[algebraic]}
                           isInCheck={isCheck}
                           isHighlighted={isLastMove}
                         />

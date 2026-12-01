@@ -31,6 +31,8 @@ export interface CardPanelProps {
   majorConflictActive?: boolean;
   targetingCard: InGameCardId | null;
   targetCount: number;
+  /** Whether one eligible Tower/Charmer transformation piece is selected. */
+  transformationTargetSelected?: boolean;
   /** The piece chosen for the active Small Reinforcements targeting. */
   summonRole: SummonRole | null;
   /** A validation message from the last targeting click, when the target is invalid. */
@@ -52,6 +54,7 @@ export function CardPanel({
   majorConflictActive = false,
   targetingCard,
   targetCount,
+  transformationTargetSelected = false,
   summonRole,
   targetError,
   pending,
@@ -145,6 +148,23 @@ export function CardPanel({
           );
         })}
       </div>
+
+      {(targetingCard === 'tower' || targetingCard === 'charmer') && (
+        <div className="mt-3 rounded-md bg-card-gold/10 p-2 text-sm">
+          <p className="text-card-gold font-medium">
+            Choose one eligible {targetingCard === 'tower' ? 'rook' : 'pawn'} ({transformationTargetSelected ? '1/1' : '0/1'})
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            Only your untransformed {targetingCard === 'tower' ? 'rooks' : 'pawns'} are highlighted.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button variant="secondary" size="sm" onClick={onCancel} disabled={pending}>Cancel</Button>
+            <Button size="sm" onClick={onConfirm} disabled={!transformationTargetSelected || pending}>
+              {pending ? 'Using…' : `Use ${targetingCard === 'tower' ? 'The Tower' : 'The Charmer'}`}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {targetingCard === 'major-conflict' && (
         <div className="mt-3 rounded-md bg-card-purple/10 p-2 text-sm">

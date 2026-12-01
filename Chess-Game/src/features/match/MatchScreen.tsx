@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { MoveLog } from '../../components/hud/MoveLog';
+import { SpecialPiecePanel } from '../../components/hud/SpecialPiecePanel';
 import { CardPanel } from '../../components/hud/CardPanel';
 import { PlayerCardIcons } from '../../components/hud/PlayerCardIcons';
 import { LoadingAnimation } from '../../components/common/LoadingAnimation';
@@ -16,6 +17,7 @@ import { roomService } from '../../services/roomService';
 import {
   VariantEngine,
   gridToAlgebraic,
+  algebraicToGrid,
   type GridCoord,
   type GridPair,
   type MoveRequest,
@@ -86,10 +88,23 @@ export function MatchScreen() {
   // Card targeting: which card is being aimed and the squares picked so far.
   const [targetingCard, setTargetingCard] = useState<InGameCardId | null>(null);
   const [targetCells, setTargetCells] = useState<GridCoord[]>([]);
+  const [transformationTarget, setTransformationTarget] = useState<GridCoord | null>(null);
   const [cardTargetError, setCardTargetError] = useState<string | null>(null);
   const [majorConflictCenter, setMajorConflictCenter] = useState<GridCoord | null>(null);
   const [summonRole, setSummonRole] = useState<SummonRole | null>(null);
   const [cardPending, setCardPending] = useState(false);
+  // The special-piece context: which of my transformed pieces is open.
+  const [specialSquare, setSpecialSquare] = useState<string | null>(null);
+  // Active special skill targeting: which piece's skill is being aimed and
+  // the selected victim (Charmer needs a victim and then a destination).
+  const [specialSkill, setSpecialSkill] = useState<{
+    cardId: InGameCardId;
+    square: string;
+    stage: 'select-victim' | 'select-destination';
+    victim?: GridCoord;
+    target?: GridCoord;
+  } | null>(null);
+  const [charmerDestinations, setCharmerDestinations] = useState<GridCoord[]>([]);
 
   // The squares destroyed by card effects, kept as "row,col" keys.
   const holes = useMemo(
@@ -130,6 +145,21 @@ export function MatchScreen() {
     isRunning: !isMyTurn && !isGameOver,
     isGameOver,
   });
+
+  // Escape closes the special-piece context without affecting the board state.
+  useEffect(() => {
+    if (!specialSquare) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSpecialSquare(null);
+        setSpecialSkill(null);
+        setCharmerDestinations([]);
+        setSelection({ fen: positionFen, cell: null, moves: [] });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [positionFen, specialSquare]);
 
   // Leave the room when the screen closes.
   useEffect(() => {
@@ -195,6 +225,22 @@ export function MatchScreen() {
     async (row: number, col: number) => {
       if (!isMyTurn || isGameOver || cardPending) return;
 
+      // Tower/Charmer transformation targets exactly one own base piece.
+      if (targetingCard === 'tower' || targetingCard === 'charmer') {
+        const cell: GridCoord = { row, col };
+        const selectedPiece = board[row]?.[col] ?? '';
+        const expectedRole = targetingCard === 'tower' ? 'r' : 'p';
+        const transformed = room?.boardState?.variantState?.transformed ?? {};
+        const square = gridToAlgebraic(row, col);
+        if (
+          selectedPiece === `${myColor === 'white' ? 'w' : 'b'}${expectedRole}` &&
+          !transformed[square]
+        ) {
+          setTransformationTarget(cell);
+        }
+        return;
+      }
+
       // While targeting The Abyss, clicks only select empty non-hole squares.
       if (targetingCard === 'abyss') {
         const key = `${row},${col}`;
@@ -238,6 +284,48 @@ export function MatchScreen() {
       }
 
       const cell: GridCoord = { row, col };
+      const algebraic = gridToAlgebraic(row, col);
+      const transformed = room?.boardState?.variantState?.transformed ?? {};
+      const special = transformed[algebraic];
+      if (specialSkill) {
+        if (specialSkill.cardId === 'tower') {
+          if (board[row]?.[col] && !board[row][col].startsWith(myColor === 'white' ? 'w' : 'b')) {
+            setSpecialSkill({ ...specialSkill, target: cell });
+          }
+          return;
+        }
+        if (specialSkill.stage === 'select-victim') {
+          if (board[row]?.[col] && !board[row][col].startsWith(myColor === 'white' ? 'w' : 'b')) {
+            setSpecialSkill({ ...specialSkill, stage: 'select-destination', victim: cell });
+            const victimSquare = gridToAlgebraic(cell.row, cell.col);
+            const victimPiece = board[row]?.[col] ?? '';
+            const victimColor = victimPiece.startsWith('w') ? 'w' : 'b';
+            const victimFen = positionFen.replace(/ ([wb]) /, ` ${victimColor} `);
+            const victimEngine = new VariantEngine(victimFen, {
+              holes,
+              transformed,
+              barrier: room?.boardState?.variantState?.barrier ?? null,
+            });
+            setCharmerDestinations(
+              victimEngine.getLegalMoves(victimSquare)
+                .map((square) => algebraicToGrid(square))
+                .filter((destination) => !board[destination.row]?.[destination.col]),
+            );
+          }
+          return;
+        }
+        if (specialSkill.victim && charmerDestinations.some((destination) => destination.row === row && destination.col === col)) {
+          setSpecialSkill({ ...specialSkill, target: cell });
+          return;
+        }
+      }
+      if (special && special.color === myColor) {
+        setSpecialSquare(algebraic);
+        setSpecialSkill(null);
+        setCharmerDestinations([]);
+        setSelection({ fen: positionFen, cell: null, moves: [] });
+        return;
+      }
       const piece = board[row]?.[col] ?? '';
       const isOwnPiece = piece.startsWith(myColor === 'white' ? 'w' : 'b');
 
@@ -291,6 +379,9 @@ export function MatchScreen() {
       targetingCard,
       cardPending,
       holes,
+      room?.boardState?.variantState?.transformed,
+      specialSkill,
+      charmerDestinations,
     ],
   );
 
@@ -298,6 +389,7 @@ export function MatchScreen() {
     (cardId: InGameCardId) => {
       setTargetingCard(cardId);
       setTargetCells([]);
+      setTransformationTarget(null);
       setCardTargetError(null);
       setMajorConflictCenter(null);
       setSummonRole(null);
@@ -310,11 +402,30 @@ export function MatchScreen() {
   const handleCancelTargeting = useCallback(() => {
     setTargetingCard(null);
     setTargetCells([]);
+    setTransformationTarget(null);
     setCardTargetError(null);
     setSummonRole(null);
   }, []);
 
   const handleConfirmCard = useCallback(async () => {
+    if (targetingCard === 'tower' || targetingCard === 'charmer') {
+      if (!transformationTarget || cardPending) return;
+      setCardPending(true);
+      const ok = await actions.useCard(
+        targetingCard,
+        [[transformationTarget.row, transformationTarget.col]],
+        undefined,
+        myTimer.remainingMs,
+        'transform',
+      );
+      setCardPending(false);
+      if (ok) {
+        setTargetingCard(null);
+        setTransformationTarget(null);
+      }
+      return;
+    }
+
     if (targetingCard === 'major-conflict') {
       if (!majorConflictCenter || cardPending) return;
       setCardPending(true);
@@ -485,8 +596,10 @@ export function MatchScreen() {
                 isInteractive={isMyTurn && !isGameOver && !cardPending}
                 isFlipped={isFlipped}
                 holes={holes}
-                targetCells={targetingCard ? targetCells : []}
-                isTargeting={Boolean(targetingCard)}
+                transformed={room.boardState?.variantState?.transformed ?? {}}
+                skillCells={specialSkill?.stage === 'select-destination' ? charmerDestinations : []}
+                targetCells={targetingCard ? (transformationTarget ? [transformationTarget] : []) : specialSkill?.target ? [specialSkill.target] : specialSkill?.victim ? [specialSkill.victim] : []}
+                isTargeting={Boolean(targetingCard || specialSkill)}
                 targetRingClass={
                   targetingCard === 'major-conflict'
                     ? 'ring-card-purple'
@@ -506,7 +619,73 @@ export function MatchScreen() {
           </div>
 
           {/* Side panel */}
-          <aside className="hidden md:flex w-56 shrink-0 flex-col gap-3">
+          <aside className={`${specialSquare ? 'flex' : 'hidden'} md:flex w-full md:w-56 shrink-0 flex-col gap-3`}>
+            {specialSquare && (
+              <button
+                type="button"
+                className="fixed inset-0 z-20 bg-black/40 md:hidden"
+                aria-label="Close special piece panel"
+                onClick={() => {
+                  setSpecialSquare(null);
+                  setSpecialSkill(null);
+                  setCharmerDestinations([]);
+                }}
+              />
+            )}
+            {specialSquare && room.boardState?.variantState?.transformed?.[specialSquare] && (
+              <SpecialPiecePanel
+                square={specialSquare}
+                piece={room.boardState.variantState.transformed[specialSquare]}
+                cooldown={mySide?.cooldowns?.[room.boardState.variantState.transformed[specialSquare].cardId] ?? 0}
+                isMyTurn={isMyTurn}
+                pending={cardPending}
+                onClose={() => {
+                  setSpecialSquare(null);
+                  setSpecialSkill(null);
+                  setCharmerDestinations([]);
+                  setSelection({ fen: positionFen, cell: null, moves: [] });
+                }}
+                onMove={() => {
+                  setSpecialSkill(null);
+                  setCharmerDestinations([]);
+                  const cell = algebraicToGrid(specialSquare);
+                  setSelection({ fen: positionFen, cell, moves: computeValidMoves(cell) });
+                }}
+                onSkill={() => {
+                  const cardId = room.boardState!.variantState.transformed[specialSquare].cardId as InGameCardId;
+                  setSpecialSkill({ cardId, square: specialSquare, stage: 'select-victim' });
+                  setCharmerDestinations([]);
+                  setTargetCells([]);
+                }}
+                onConfirm={() => {
+                  if (!specialSkill?.target) return;
+                  const target = specialSkill.target;
+                  if (specialSkill.cardId === 'charmer' && !specialSkill.victim) return;
+                  setCardPending(true);
+                  void actions.useCard(
+                    specialSkill.cardId,
+                    [[target.row, target.col]],
+                    undefined,
+                    myTimer.remainingMs,
+                    'skill',
+                    specialSkill.victim ? gridToAlgebraic(specialSkill.victim.row, specialSkill.victim.col) : undefined,
+                  ).then((ok) => {
+                    setCardPending(false);
+                    if (ok) {
+                      setSpecialSkill(null);
+                      setCharmerDestinations([]);
+                      setSpecialSquare(null);
+                    }
+                  });
+                }}
+                onCancel={() => {
+                  setSpecialSkill(null);
+                  setCharmerDestinations([]);
+                }}
+                targetSelected={Boolean(specialSkill?.target && (specialSkill.cardId === 'tower' || specialSkill.victim))}
+                targetLabel={specialSkill?.cardId === 'charmer' && specialSkill.victim ? 'Destination selected.' : 'Target selected.'}
+              />
+            )}
             <CardPanel
               side={mySide}
               isMyTurn={isMyTurn}
@@ -515,7 +694,8 @@ export function MatchScreen() {
               clockMs={myTimer.remainingMs}
               majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
-              targetCount={targetCells.length}
+              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' ? (transformationTarget ? 1 : 0) : targetCells.length}
+              transformationTargetSelected={Boolean(transformationTarget)}
               summonRole={summonRole}
               targetError={cardTargetError}
               pending={cardPending}
@@ -626,7 +806,8 @@ export function MatchScreen() {
               clockMs={myTimer.remainingMs}
               majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
-              targetCount={targetCells.length}
+              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' ? (transformationTarget ? 1 : 0) : targetCells.length}
+              transformationTargetSelected={Boolean(transformationTarget)}
               summonRole={summonRole}
               targetError={cardTargetError}
               pending={cardPending}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ABYSS_COOLDOWN_TURNS,
+  CHARMER_COOLDOWN_TURNS,
+  TOWER_COOLDOWN_TURNS,
   cardInDeck,
   cardUnavailableReason,
   cardUsed,
@@ -131,6 +133,23 @@ describe('cardUnavailableReason', () => {
     expect(cardUnavailableReason(room, 'white', 'abyss')).toBe('It is not your turn.');
   });
 
+  it('allows Tower and Charmer before transformation, then gates their skills', () => {
+    const room = roomOverrides();
+    room.cardState.white.deck = ['tower', 'charmer'];
+    expect(cardUnavailableReason(room, 'white', 'tower')).toBeNull();
+    room.boardState!.variantState.transformed = {
+      a1: { cardId: 'tower', color: 'white', baseRole: 'rook' },
+    };
+    room.boardState!.fullMoveNumber = 3;
+    expect(cardUnavailableReason(room, 'white', 'tower')).toContain('Cards unlock');
+    room.boardState!.fullMoveNumber = 6;
+    room.cardState.white.cooldowns.tower = TOWER_COOLDOWN_TURNS;
+    expect(cardUnavailableReason(room, 'white', 'tower')).toContain('3 turns');
+    room.cardState.white.cooldowns.tower = 0;
+    expect(cardUnavailableReason(room, 'white', 'tower')).toBeNull();
+    expect(CHARMER_COOLDOWN_TURNS).toBe(6);
+  });
+
   it('rejects use before the opening lock lifts', () => {
     const room = roomOverrides();
     room.boardState!.fullMoveNumber = 3;
@@ -212,6 +231,21 @@ describe('withTurnConsumed', () => {
     const fen = 'r1bqkbnr/1pp1pppp/2np4/8/4P3/8/PPPP1PPP/RNBQKBNR b KQq - 2 1';
     const next = withTurnConsumed(fen, 'black');
     expect(fenToPosition(next)).not.toBeNull();
+  });
+});
+
+describe('transformation card gates', () => {
+  it('rejects Tower and Charmer after either card is used', () => {
+    const room = roomOverrides();
+    room.cardState.white.deck = ['tower', 'charmer'];
+    room.cardState.white.used = ['tower'];
+    expect(cardUnavailableReason(room, 'white', 'tower', 'transform')).toContain('already been used');
+    room.boardState!.variantState.transformed = {
+      a1: { cardId: 'tower', color: 'white', baseRole: 'rook' },
+    };
+    expect(cardUnavailableReason(room, 'white', 'tower', 'skill')).toBeNull();
+    room.cardState.white.used = ['charmer'];
+    expect(cardUnavailableReason(room, 'white', 'charmer', 'transform')).toContain('already been used');
   });
 });
 

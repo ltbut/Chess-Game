@@ -21,13 +21,20 @@ export const CARD_OPENING_LOCK_FULL_MOVES = 6;
 export const ABYSS_COOLDOWN_TURNS = 15;
 
 /** The ids of card actions implemented in-game. */
-export type InGameCardId = 'abyss' | 'small-reinforcements' | 'major-conflict';
+export type InGameCardId = 'abyss' | 'small-reinforcements' | 'major-conflict' | 'tower' | 'charmer';
 
 
-/** The stable id of the Small Reinforcements card. */
+/** The stable ids of the card actions. */
 export const REINFORCEMENTS_CARD_ID = 'small-reinforcements';
 export const MAJOR_CONFLICT_CARD_ID = 'major-conflict';
+export const TOWER_CARD_ID = 'tower';
+export const CHARMER_CARD_ID = 'charmer';
 export const MAJOR_CONFLICT_TURNS = 10;
+
+/** How many of the owner's turns the Tower skill stays on cooldown. */
+export const TOWER_COOLDOWN_TURNS = 3;
+/** How many of the owner's turns the Charmer skill stays on cooldown. */
+export const CHARMER_COOLDOWN_TURNS = 6;
 
 /**
  * Below this clock the Small Reinforcements card may be used. The card is a
@@ -118,6 +125,7 @@ export function cardUnavailableReason(
   room: Room,
   color: 'white' | 'black',
   cardId: InGameCardId,
+  action: 'transform' | 'skill' = 'skill',
 ): string | null {
   const boardState = room.boardState;
   if (!boardState) return 'The game has not started yet.';
@@ -146,7 +154,16 @@ export function cardUnavailableReason(
     return null;
   }
 
-  // The Abyss (and any future reusable card): opening lock + cooldown.
+  if (cardId === TOWER_CARD_ID || cardId === CHARMER_CARD_ID) {
+    const transformed = boardState.variantState?.transformed ?? {};
+    const hasPiece = Object.values(transformed).some(
+      (piece) => piece.cardId === cardId && piece.color === color,
+    );
+    if (action === 'transform' && cardUsed(side, cardId)) return `${card.name} has already been used.`;
+    if (!hasPiece) return null;
+  }
+
+  // The Abyss and transformed-card skills use the opening lock + cooldown.
   if (boardState.fullMoveNumber < CARD_OPENING_LOCK_FULL_MOVES) {
     return `Cards unlock from move ${CARD_OPENING_LOCK_FULL_MOVES}.`;
   }
