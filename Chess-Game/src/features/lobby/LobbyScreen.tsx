@@ -13,6 +13,7 @@ import {
   Users,
   Clock,
 } from 'lucide-react';
+import { ChangelogSection } from './ChangelogSection';
 
 export function LobbyScreen() {
   const { user, profile, signOutUser } = useAuth();
@@ -178,6 +179,8 @@ export function LobbyScreen() {
             </div>
           </section>
         )}
+
+        <ChangelogSection />
       </main>
     </div>
   );

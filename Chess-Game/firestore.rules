@@ -6,5 +6,11 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == userId;
     }
+
+    // Published release notes are read-only from the client.
+    match /changelogs/{changelogId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
   }
 }

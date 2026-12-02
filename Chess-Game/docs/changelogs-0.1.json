@@ -1,0 +1,15 @@
+{
+  "version": "0.1",
+  "title": "Card Mode Foundation",
+  "summary": "The first card-mode release adds the lobby and room flow, pre-match card selection, synchronized card gameplay, and the initial six-card pool.",
+  "changes": [
+    "The Tower: transforms one rook into a stationary fortress that can destroy an enemy piece within its 5x5 range.",
+    "The Charmer: transforms one pawn and lets it control an enemy piece according to its range and cooldown rules.",
+    "Small Reinforcements: summons one knight or bishop onto a valid home-side square when the clock condition is met.",
+    "The Abyss: turns three valid empty squares into holes while preserving board connectivity.",
+    "Redeployment: rearranges the rook, knight, and bishop slots on the back rank while keeping the king and queen fixed.",
+    "Major Conflict: creates a temporary bounded conflict zone that restricts non-royal pieces."
+  ],
+  "published": true,
+  "releasedAt": "2026-07-23T00:00:00.000Z"
+}
