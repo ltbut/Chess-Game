@@ -38,6 +38,20 @@ function cardIconFor(color: CardColor): string {
   return `/assets/card-icon/${color}-card-icon.png`;
 }
 
+/** Use the transformed-piece artwork for the two transformation cards. */
+function cardArtworkFor(card: CardDefinition): string {
+  if (card.id === 'tower' || card.id === 'charmer') {
+    return `/assets/pieces/white/${card.transformedSprite}.png`;
+  }
+  return cardIconFor(card.color);
+}
+
+function cardArtworkAlt(card: CardDefinition): string {
+  return card.id === 'tower' || card.id === 'charmer'
+    ? `${card.name} piece`
+    : '';
+}
+
 /** Map a card color to a CardTemplate theme. */
 function cardThemeFor(color: CardColor): CardPreset | string {
   const presets: Record<CardColor, CardPreset | string> = {
@@ -241,7 +255,7 @@ export function CardSelectScreen() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-bg flex items-center justify-center">
+      <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex items-center justify-center" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
         <LoadingAnimation variant="matchmaking" label="Loading card selection..." />
       </div>
     );
@@ -251,7 +265,7 @@ export function CardSelectScreen() {
   const bothDone = myReady && opponentReady;
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex flex-col items-center justify-center p-4" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
       <div className="bg-surface border border-line rounded-xl p-4 sm:p-6 w-full max-w-3xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
@@ -296,7 +310,7 @@ export function CardSelectScreen() {
                 `}
               >
                 <span className="relative">
-                  <img src={cardIconFor(color)} alt="" className="w-6 h-6 object-contain" />
+                  <img src={cardArtworkFor(card)} alt={cardArtworkAlt(card)} className="w-6 h-6 object-contain" />
                   {isPicked && (
                     <span className={`absolute -right-1 -bottom-1 w-3 h-3 rounded-full ${c.bg} border-2 border-bg`} />
                   )}
@@ -324,8 +338,7 @@ export function CardSelectScreen() {
                       className="cursor-pointer focus-within:ring-2 focus-within:ring-card-gold"
                     >
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-2">
-                        <img src={cardIconFor(card.color)} alt="" className="h-auto w-[55%] object-contain drop-shadow-lg" />
-                        <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${picked ? c.bg : 'border border-line bg-surface-raised'}`}>{card.points} PTS</span>
+                        <img src={cardArtworkFor(card)} alt={cardArtworkAlt(card)} className={`h-auto object-contain drop-shadow-lg ${card.id === 'tower' || card.id === 'charmer' ? 'w-[62%]' : 'w-[55%]'}`} />
                       </div>
                     </CardTemplate>
                     {picked && <span className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full ${c.bg} text-bg`}><Check className="h-3 w-3" /></span>}
@@ -362,7 +375,7 @@ export function CardSelectScreen() {
               return (
                 <img
                   key={id}
-                  src={cardIconFor(card.color)}
+                  src={cardArtworkFor(card)}
                   alt={card.name}
                   title={card.name}
                   className="w-6 h-6 object-contain"

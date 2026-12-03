@@ -146,7 +146,7 @@ export function ResultScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-bg flex items-center justify-center p-4">
+    <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex items-center justify-center p-4" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
       {showConfetti && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden z-50">
           {confetti.map((piece, i) => (

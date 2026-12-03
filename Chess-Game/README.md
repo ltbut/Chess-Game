@@ -1,113 +1,204 @@
-# Chess — Online 1v1
+# Chess-Game — Demo 0.1
 
-A real-time online chess game for two players, built as a serverless app on
-Firebase. There is no game server: the rules live in the browser, the
-position lives in Realtime Database, and the database rules stop a player from
-taking a turn that is not theirs.
+Chess-Game là ứng dụng cờ vua online 1v1 chạy trên trình duyệt. Demo 0.1 giới thiệu nền tảng chơi cờ realtime và **Card Mode** với bộ 6 lá bài đầu tiên.
 
-The board is modelled on a 10×10 matrix from day one, with the standard 8×8
-locked into the centre. The 36 locked border squares are not decoration — they
-are the space Phase 2's Blue Cards will open up for boundary extension, with
-no coordinate renumbering needed when they do.
+Ứng dụng được xây dựng theo hướng serverless:
+
+- **React + TypeScript + Vite** cho giao diện.
+- **Firebase Authentication** cho đăng nhập.
+- **Firebase Realtime Database** cho phòng chơi, bàn cờ, đồng hồ và nước đi.
+- **Cloud Firestore** cho hồ sơ người dùng và changelogs.
+- Engine cờ vua chạy phía client và kiểm tra nước đi trước khi đồng bộ.
+
+> Đây là bản Demo 0.1. Các phiên bản sau sẽ tiếp tục bổ sung, cân bằng và cập nhật thêm các lá bài.
+
+## Tính năng trong Demo 0.1
+
+### Chơi cờ online
+
+- Đăng nhập bằng Google hoặc Facebook.
+- Tạo phòng riêng và chia sẻ mã phòng.
+- Tham gia phòng bằng mã phòng.
+- Đồng bộ realtime giữa hai người chơi.
+- Đồng hồ có thời gian ban đầu và increment.
+- Lịch sử nước đi.
+- Xử lý chiếu, chiếu hết, hòa, hết giờ và đầu hàng.
+- Bàn cờ chuẩn được biểu diễn trên layout 10×10, với khu vực chơi 8×8 ở trung tâm.
+
+### Card Mode
+
+Demo 0.1 có 6 lá bài khởi đầu. Người chơi chọn bộ bài trước khi trận đấu bắt đầu.
+
+| Lá bài | Màu | Điểm | Mô tả |
+|---|---:|---:|---|
+| **The Tower** | Vàng | 3 | Biến một Xe thành pháo đài đứng yên, có thể tiêu diệt quân địch trong phạm vi hiệu ứng. |
+| **The Charmer** | Bạc | 3 | Biến một Tốt thành The Charmer và cho phép điều khiển một quân địch theo luật hiệu ứng. |
+| **Small Reinforcements** | Xanh lá | 1 | Triệu hồi một Mã hoặc Tượng vào ô hợp lệ ở sân nhà khi thỏa điều kiện đồng hồ. |
+| **The Abyss** | Xanh lam | 2 | Biến ba ô trống hợp lệ thành hố, không cho quân đi hoặc triệu hồi vào các ô đó. |
+| **Redeployment** | Đồng | 2 | Sắp xếp lại các vị trí Xe, Mã và Tượng trên hàng sau; Vua và Hậu giữ nguyên. |
+| **Major Conflict** | Tím | 5 | Tạo một vùng xung đột tạm thời giới hạn các quân không phải quân Hoàng gia. |
+
+Bộ bài hiện tại được lưu trong [src/cards/catalog.ts](src/cards/catalog.ts). Mỗi bộ bài có tối đa 3 lá và không được chọn trùng màu.
+
+### Changelogs
+
+Lobby hiển thị lịch sử phát hành ở cuối trang. Changelog được lưu trong Cloud Firestore:
+
+```text
+changelogs/{version}
+```
+
+Demo 0.1 sử dụng Document ID `0.1` và ghi lại các thay đổi cùng 6 lá bài đầu tiên. Hướng dẫn nhập dữ liệu nằm tại [docs/CHANGELOG-0.1-FIRESTORE.md](docs/CHANGELOG-0.1-FIRESTORE.md).
 
 ## Quick start
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in your Firebase project keys
+cp .env.example .env.local
+```
+
+Điền các biến Firebase trong `.env.local`, sau đó chạy:
+
+```bash
 npm run dev
 ```
 
-Open the app in two browsers, sign in with two different Google accounts, and
-create a room in one and join it from the other with the six-character code.
+Mở ứng dụng trên hai trình duyệt hoặc hai cửa sổ riêng, đăng nhập bằng hai tài khoản khác nhau, tạo phòng ở một cửa sổ và tham gia bằng mã phòng ở cửa sổ còn lại.
+
+## Các biến môi trường
+
+```env
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_FIREBASE_DATABASE_URL=
+```
+
+Không commit file `.env.local` hoặc thông tin bí mật Firebase vào repository.
 
 ## Commands
 
-| Command | What it does |
+| Command | Mô tả |
 |---|---|
-| `npm run dev` | Start the dev server |
-| `npm run build` | Typecheck and build for production |
-| `npm test` | Run the test suite |
-| `npm run test:engine` | Run only the engine tests |
-| `npm run generate:pieces` | Regenerate the piece sprites |
-| `npm run deploy` | Build and deploy to Firebase Hosting and Database |
+| `npm run dev` | Chạy development server. |
+| `npm run build` | Typecheck và build production. |
+| `npm test` | Chạy toàn bộ test suite. |
+| `npm run test:engine` | Chỉ chạy test của chess engine. |
+| `npm run lint` | Kiểm tra lint. |
+| `npm run generate:pieces` | Tạo lại sprite quân cờ. |
+| `npm run emulators` | Chạy Firebase Realtime Database/Auth emulator. |
+| `npm run deploy` | Build và deploy Hosting, Database và Firestore. |
 
-## Architecture
+## Kiến trúc realtime
 
-```
-Browser A                    Realtime Database                 Browser B
-┌──────────────┐             ┌──────────────────┐             ┌──────────────┐
-│ StandardEngine│ ──write──▶ │  /rooms/{id}     │ ──read──▶  │ StandardEngine│
-│ validates the │             │  boardState.fen  │             │ renders the  │
-│ move locally  │             │  moveHistory     │             │ position     │
-└──────────────┘             │  players.*.clock │             └──────────────┘
-                             └──────────────────┘
-                                    ▲
-                             Security Rules: only the
-                             player whose turn it is may write
-                             boardState, and only if the
-                             turn actually changes
+```text
+Browser A                  Firebase Realtime Database                 Browser B
+┌──────────────┐           ┌────────────────────────┐           ┌──────────────┐
+│ Chess Engine │ ──write─▶ │ /rooms/{roomId}        │ ──read─▶ │ Chess Engine │
+│ kiểm tra đi  │           │ boardState, moves,     │           │ render bàn cờ│
+│ nước         │           │ players, clocks, cards │           │ và trạng thái │
+└──────────────┘           └────────────────────────┘           └──────────────┘
 ```
 
-**The client owns the rules.** Every move is validated against the full
-chess ruleset by `chessops` before anything is written, so an illegal move
-never reaches the database in the first place.
+- Engine kiểm tra nước đi ở client trước khi ghi dữ liệu.
+- `roomService` là lớp giao tiếp chính với Realtime Database.
+- `useGameSync` đăng ký snapshot realtime và cập nhật màn hình trận đấu.
+- Firebase Security Rules giới hạn người được ghi dữ liệu phòng và lượt đi.
+- Firestore lưu hồ sơ người dùng và nội dung changelog phát hành.
 
-**The rules are the backstop.** Security Rules independently require that the
-writer owns the side to move and that the turn actually flips. A tampered
-client that skips validation still cannot move out of turn or write two moves
-in a row.
+## Cấu trúc thư mục chính
 
-**The clock is shared.** The remaining time lives in the room, not in either
-browser. Each client interpolates between the last stored value and the
-current time so the display is smooth, and writes the real value back about
-once a second while it is that player's turn.
-
-### Where things live
-
-| Path | What it holds |
+| Path | Vai trò |
 |---|---|
-| `src/engine/` | The rules. `StandardEngine` wraps `chessops`; `grid/` holds the 10×10 geometry. |
-| `src/services/roomService.ts` | The only data service. Every write is a single atomic multi-path patch. |
-| `src/hooks/useGameSync.ts` | Subscribes to a room and dispatches moves. |
-| `src/hooks/useTimer.ts` | The synchronised clock. |
-| `src/features/match/MatchScreen.tsx` | The game screen. |
-| `src/types/room.ts` | The room schema, mirroring the architecture document. |
+| `src/engine/` | Luật cờ vua, trạng thái ván đấu và hình học bàn 10×10. |
+| `src/cards/` | Catalog 6 lá bài Demo 0.1 và kiểm tra bộ bài. |
+| `src/services/roomService.ts` | Tạo phòng, tham gia phòng, đồng bộ nước đi và trạng thái trận. |
+| `src/services/changelogService.ts` | Đọc changelog từ Firestore theo từng trang 5 bản ghi. |
+| `src/features/lobby/` | Lobby, chọn time control và hiển thị changelogs. |
+| `src/features/match/` | Màn hình trận đấu, bàn cờ, đồng hồ và card tray. |
+| `src/features/room/` | Tạo phòng, tham gia phòng và chọn bài. |
+| `src/contexts/` | Authentication và user profile. |
+| `src/types/` | Các kiểu dữ liệu dùng chung, room schema và changelog schema. |
+| `public/assets/pieces/` | Sprite quân cờ và sprite quân đã biến đổi bởi card. |
+| `firestore.rules` | Quyền truy cập Firestore. |
+| `database.rules.json` | Quyền truy cập Realtime Database. |
+| `docs/` | Tài liệu thiết kế, luật card và hướng dẫn vận hành. |
 
-## Phase 1 scope
+## Lộ trình cập nhật card
 
-Phase 1 is classic chess: rooms, a synchronised board and clock, move
-history, and the end-of-game handling for checkmate, stalemate, insufficient
-material, the fifty-move rule, resignation, timeout, and agreed draws.
+Bộ 6 lá bài hiện tại là **launch pool của Demo 0.1**, chưa phải danh sách cuối cùng. Các phiên bản tiếp theo có thể:
 
-Cards are Phase 2. The `cardState` container already exists in the room
-schema so the shape does not have to change later, but it is empty for now.
+- Bổ sung thêm lá bài mới vào catalog.
+- Bổ sung sprite và hiệu ứng riêng cho lá bài mới.
+- Mở rộng luật card trong engine.
+- Cân bằng lại điểm, cooldown và điều kiện sử dụng.
+- Cập nhật card selection, deck validation và room schema khi cần.
+- Ghi lại từng thay đổi trong changelog Firestore.
 
-## The honesty of the anti-cheat
+Khi thêm lá bài mới, cần cập nhật tối thiểu:
 
-Security Rules check *who* is writing and *when*, not *what* they write. A
-player who edits their own client could in principle write a FEN that no
-legal sequence of moves reaches, as long as the turn flips correctly.
-
-Two things limit that. The client validates every move with the real ruleset,
-so a cheat has to deliberately bypass the validation rather than fail to
-trigger it. And any position that does not correspond to the recorded move
-history is detectable by replaying the history — the engine exposes
-`replayMoves` for exactly this check.
-
-Closing the gap entirely needs a trusted referee, which means giving up the
-serverless design that keeps this project free to run. That trade is
-deliberate, and it is the right one for Phase 1.
+1. `src/cards/catalog.ts`.
+2. Logic hiệu ứng và validation tương ứng trong engine.
+3. UI card tile/card details.
+4. Sprite trong `public/assets/pieces/` nếu cần.
+5. Unit tests cho luật mới.
+6. Changelog của phiên bản phát hành tiếp theo.
 
 ## Testing
 
-The engine test suite covers the rules that are easy to get subtly wrong:
-castling, en passant, promotion, pins, checkmate, stalemate, insufficient
-material, and replaying a game from its move list.
+Chạy toàn bộ test:
+
+```bash
+npm test
+```
+
+Chạy riêng test engine:
 
 ```bash
 npm run test:engine
 ```
+
+Test suite bao gồm luật di chuyển, nhập thành, bắt tốt qua đường, phong cấp, chiếu hết, hòa, replay nước đi và logic card.
+
+Trước khi phát hành phiên bản mới nên kiểm tra:
+
+```bash
+npm run build
+npm test
+npm run lint
+```
+
+## Firebase deployment
+
+Deploy Hosting, Realtime Database và Firestore:
+
+```bash
+npm run deploy
+```
+
+Chỉ deploy rules/indexes của Firestore:
+
+```bash
+firebase deploy --only firestore
+```
+
+Trước khi deploy changelog mới, cần đảm bảo document có:
+
+- `version` kiểu string.
+- `title` kiểu string.
+- `summary` kiểu string.
+- `changes` là array string.
+- `published` kiểu boolean.
+- `releasedAt` kiểu Firestore Timestamp.
+
+## Giới hạn bảo mật
+
+Client kiểm tra nước đi bằng chess engine, còn Firebase Rules kiểm tra người ghi dữ liệu và lượt đi. Đây là lớp bảo vệ chống lỗi và các client thông thường, không phải referee server tuyệt đối.
+
+Một client bị chỉnh sửa có thể cố ghi trạng thái không hợp lệ nếu vượt qua được các điều kiện Rules. Muốn loại bỏ hoàn toàn khả năng này cần một server/referee đáng tin cậy, đi ngược với mục tiêu serverless của Demo 0.1.
 
 ## Licence
 

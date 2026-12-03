@@ -506,7 +506,7 @@ export function MatchScreen() {
 
   if (!loaded) {
     return (
-      <div className="min-h-screen bg-bg flex items-center justify-center">
+      <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex items-center justify-center" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
         <LoadingAnimation variant="board-init" label="Setting up the board..." />
       </div>
     );
@@ -514,7 +514,7 @@ export function MatchScreen() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-bg flex items-center justify-center">
+      <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex items-center justify-center" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
         <div className="text-center">
           <p className="text-text-muted mb-4">This game is no longer available.</p>
           <Button onClick={() => navigate('/lobby')}>Back to Lobby</Button>
@@ -527,7 +527,7 @@ export function MatchScreen() {
   const drawOfferedByMe = room.metadata.drawOfferedBy === identity?.uid;
 
   return (
-    <div className="h-screen bg-bg flex flex-col overflow-hidden">
+    <div className="h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex flex-col overflow-hidden" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
       {/* Header */}
       <header className="shrink-0 bg-surface border-b border-line px-4 py-2">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">

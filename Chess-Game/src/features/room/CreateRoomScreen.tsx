@@ -48,7 +48,7 @@ export function CreateRoomScreen() {
   const minutes = Math.round(selectedTimeControlMs / 60000);
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex flex-col items-center justify-center p-4" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
       <div className="bg-surface border border-line rounded-xl p-8 w-full max-w-md">
         <button
           onClick={() => navigate('/lobby')}

@@ -34,7 +34,10 @@ export function LobbyScreen() {
   const currentRank = profile?.rankClassic || 1200;
 
   return (
-    <div className="min-h-screen bg-bg">
+    <div
+      className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat"
+      style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}
+    >
       {/* Header */}
       <header className="bg-surface border-b border-line">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">

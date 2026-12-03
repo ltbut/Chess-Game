@@ -80,7 +80,7 @@ export function WaitingRoomScreen() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-bg flex items-center justify-center">
+      <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex items-center justify-center" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
         <LoadingAnimation variant="matchmaking" label="Waiting for the room..." />
       </div>
     );
@@ -92,7 +92,7 @@ export function WaitingRoomScreen() {
   const minutes = Math.round(timeControl.initialMs / 60000);
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-bg bg-cover bg-center bg-fixed bg-no-repeat flex flex-col items-center justify-center p-4" style={{ backgroundImage: "linear-gradient(rgba(10, 12, 18, 0.78), rgba(10, 12, 18, 0.9)), url('/assets/lobby/bg.jpg')" }}>
       <div className="bg-surface border border-line rounded-xl p-8 w-full max-w-md">
         {/* Room Code */}
         <div className="text-center mb-8">
