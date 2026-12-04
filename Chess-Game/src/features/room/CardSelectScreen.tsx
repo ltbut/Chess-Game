@@ -22,6 +22,7 @@ import {
 import type { Room } from '../../types/room';
 import { Check, Loader2, Sparkles, Timer, X } from 'lucide-react';
 import { CardDetails } from './CardDetails';
+import { CardArtwork } from '../../components/card/artwork/CardArtwork';
 
 /** The eight back-rank files, shown left to right. */
 const FILE_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -36,20 +37,6 @@ function slotIndexForCell(cell: number): number | null {
 /** The card-icon sprite of a color. */
 function cardIconFor(color: CardColor): string {
   return `/assets/card-icon/${color}-card-icon.png`;
-}
-
-/** Use the transformed-piece artwork for the two transformation cards. */
-function cardArtworkFor(card: CardDefinition): string {
-  if (card.id === 'tower' || card.id === 'charmer') {
-    return `/assets/pieces/white/${card.transformedSprite}.png`;
-  }
-  return cardIconFor(card.color);
-}
-
-function cardArtworkAlt(card: CardDefinition): string {
-  return card.id === 'tower' || card.id === 'charmer'
-    ? `${card.name} piece`
-    : '';
 }
 
 /** Map a card color to a CardTemplate theme. */
@@ -310,7 +297,7 @@ export function CardSelectScreen() {
                 `}
               >
                 <span className="relative">
-                  <img src={cardArtworkFor(card)} alt={cardArtworkAlt(card)} className="w-6 h-6 object-contain" />
+                  <img src={cardIconFor(color)} alt="" className="w-6 h-6 object-contain" />
                   {isPicked && (
                     <span className={`absolute -right-1 -bottom-1 w-3 h-3 rounded-full ${c.bg} border-2 border-bg`} />
                   )}
@@ -338,7 +325,7 @@ export function CardSelectScreen() {
                       className="cursor-pointer focus-within:ring-2 focus-within:ring-card-gold"
                     >
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-2">
-                        <img src={cardArtworkFor(card)} alt={cardArtworkAlt(card)} className={`h-auto object-contain drop-shadow-lg ${card.id === 'tower' || card.id === 'charmer' ? 'w-[62%]' : 'w-[55%]'}`} />
+                        <CardArtwork card={card} className={`h-auto drop-shadow-lg ${card.id === 'tower' || card.id === 'charmer' ? 'w-[62%]' : 'w-[55%]'}`} />
                       </div>
                     </CardTemplate>
                     {picked && <span className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full ${c.bg} text-bg`}><Check className="h-3 w-3" /></span>}
@@ -355,8 +342,11 @@ export function CardSelectScreen() {
         </div>
 
         {detailCard && (
-          <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-line bg-surface p-4 shadow-2xl lg:hidden">
-            <button type="button" onClick={() => setDetailCardId(null)} aria-label="Close card details" className="absolute right-3 top-3 text-text-muted hover:text-text"><X className="h-5 w-5" /></button>
+          <div className="mt-4 rounded-xl border border-line bg-surface-raised/80 p-3 shadow-lg lg:hidden">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Card details</span>
+              <button type="button" onClick={() => setDetailCardId(null)} aria-label="Close card details" className="rounded-full p-1 text-text-muted hover:bg-surface hover:text-text"><X className="h-4 w-4" /></button>
+            </div>
             <CardDetails card={detailCard} selected={selected.includes(detailCard.id)} />
           </div>
         )}
@@ -375,7 +365,7 @@ export function CardSelectScreen() {
               return (
                 <img
                   key={id}
-                  src={cardArtworkFor(card)}
+                  src={cardIconFor(card.color)}
                   alt={card.name}
                   title={card.name}
                   className="w-6 h-6 object-contain"
