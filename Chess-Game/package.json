@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "emulators": "firebase emulators:start",
-    "deploy": "npm run build && firebase deploy --only hosting,database,firestore"
+    "validate:changelog": "node scripts/publish-changelog.mjs",
+    "publish:changelog": "node scripts/publish-changelog.mjs --publish",
+    "deploy": "npm run validate:changelog && npm run build && npm run publish:changelog && firebase deploy --only hosting,database,firestore --non-interactive"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

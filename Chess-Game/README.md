@@ -48,7 +48,7 @@ Lobby hiển thị lịch sử phát hành ở cuối trang. Changelog được 
 changelogs/{version}
 ```
 
-Demo 0.1 sử dụng Document ID `0.1` và ghi lại các thay đổi cùng 6 lá bài đầu tiên. Hướng dẫn nhập dữ liệu nằm tại [docs/CHANGELOG-0.1-FIRESTORE.md](docs/CHANGELOG-0.1-FIRESTORE.md).
+Demo 0.1 sử dụng outcome `docs/changelogs-0.1.0.json`; pipeline sẽ tạo document ID `0.1.0` trong Firestore và ghi lại 6 lá bài đầu tiên.
 
 ## Quick start
 
@@ -90,7 +90,9 @@ Không commit file `.env.local` hoặc thông tin bí mật Firebase vào reposi
 | `npm run lint` | Kiểm tra lint. |
 | `npm run generate:pieces` | Tạo lại sprite quân cờ. |
 | `npm run emulators` | Chạy Firebase Realtime Database/Auth emulator. |
-| `npm run deploy` | Build và deploy Hosting, Database và Firestore. |
+| `npm run validate:changelog` | Kiểm tra outcome changelog của phiên bản phát hành. | 
+| `npm run publish:changelog` | Upload outcome changelog lên Firestore (cần credential server). | 
+| `npm run deploy` | Validate changelog, build, upload changelog và deploy Hosting, Database và Firestore. |
 
 ## Kiến trúc realtime
 
@@ -173,13 +175,33 @@ npm run lint
 
 ## Firebase deployment
 
-Deploy Hosting, Realtime Database và Firestore:
+Mỗi lần release phải tạo một outcome file theo đúng version, ví dụ `docs/changelogs-0.2.0.json`:
+
+```json
+{
+  "version": "0.2.0",
+  "title": "Card balance update",
+  "summary": "Summary of this release.",
+  "changes": ["Describe each completed task here."],
+  "published": true,
+  "releasedAt": "2026-08-01T00:00:00.000Z"
+}
+```
+
+`version` trong JSON, tên file và `RELEASE_VERSION` phải trùng nhau. Deploy sẽ fail nếu thiếu outcome file hoặc schema không hợp lệ.
+
+Đặt credential service account **ngoài repository** rồi chạy deploy:
 
 ```bash
+# Windows PowerShell
+$env:RELEASE_VERSION="0.2.0"
+$env:GOOGLE_APPLICATION_CREDENTIALS="C:\secure\chess-firebase-service-account.json"
 npm run deploy
 ```
 
-Chỉ deploy rules/indexes của Firestore:
+Pipeline thực hiện theo thứ tự: validate outcome → build → upload document `changelogs/{version}` bằng server credential → deploy Hosting, Realtime Database và Firestore rules/indexes. Client không được phép ghi changelog theo [firestore.rules](firestore.rules).
+
+Chỉ deploy rules/indexes của Firestore (không upload changelog):
 
 ```bash
 firebase deploy --only firestore
@@ -187,12 +209,14 @@ firebase deploy --only firestore
 
 Trước khi deploy changelog mới, cần đảm bảo document có:
 
-- `version` kiểu string.
+- `version` kiểu string semver (`x.y.z`), khớp tên file.
 - `title` kiểu string.
 - `summary` kiểu string.
-- `changes` là array string.
+- `changes` là array string không rỗng.
 - `published` kiểu boolean.
-- `releasedAt` kiểu Firestore Timestamp.
+- `releasedAt` là ISO-8601; script chuyển thành Firestore Timestamp.
+
+Không commit service-account JSON hoặc đặt credential trong `VITE_*`; script upload chạy bằng Node và không được đưa vào frontend bundle.
 
 ## Giới hạn bảo mật
 
