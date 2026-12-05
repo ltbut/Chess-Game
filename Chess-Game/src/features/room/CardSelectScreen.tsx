@@ -325,7 +325,7 @@ export function CardSelectScreen() {
                       className="cursor-pointer focus-within:ring-2 focus-within:ring-card-gold"
                     >
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-2">
-                        <CardArtwork card={card} className={`h-auto drop-shadow-lg ${card.id === 'tower' || card.id === 'charmer' ? 'w-[62%]' : 'w-[55%]'}`} />
+                        <CardArtwork card={card} className="h-auto w-[62%] drop-shadow-lg" />
                       </div>
                     </CardTemplate>
                     {picked && <span className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full ${c.bg} text-bg`}><Check className="h-3 w-3" /></span>}

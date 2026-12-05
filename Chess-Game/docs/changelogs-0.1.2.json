@@ -1,15 +1,14 @@
 {
   "version": "0.1.2",
-  "title": "Auto Changlogs",
-  "summary": "Test.",
+  "title": "UI Polish and Card Experience",
+  "summary": "This update improves the visual experience across the application, refreshes card-select artwork, improves mobile card details, and adds clearer targeting feedback for card abilities.",
   "changes": [
-    "The Tower: transforms one rook into a stationary fortress that can destroy an enemy piece within its 5x5 range.",
-    "The Charmer: transforms one pawn and lets it control an enemy piece according to its range and cooldown rules.",
-    "Small Reinforcements: summons one knight or bishop onto a valid home-side square when the clock condition is met.",
-    "The Abyss: turns three valid empty squares into holes while preserving board connectivity.",
-    "Redeployment: rearranges the rook, knight, and bishop slots on the back rank while keeping the king and queen fixed.",
-    "Major Conflict: creates a temporary bounded conflict zone that restricts non-royal pieces."
+    "Added dedicated artwork components for Major Conflict, Redeployment, The Abyss, and Small Reinforcements using the PNG assets in assets/artwork.",
+    "Updated card-select cards and the card details sidebar to display each card's dedicated artwork.",
+    "Kept the card-select tab bar based on card-icon assets so each color tab represents a card category rather than a single card.",
+    "Removed the PTS badge from card-select cards and card details.",
+    "Added a visible purple border around the selected center cell when placing a Major Conflict zone."
   ],
-  "published": false,
+  "published": true,
   "releasedAt": "2026-07-23T00:00:00.000Z"
 }

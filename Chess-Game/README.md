@@ -188,7 +188,7 @@ Mỗi lần release phải tạo một outcome file theo đúng version, ví d�
 }
 ```
 
-`version` trong JSON, tên file và `RELEASE_VERSION` phải trùng nhau. Deploy sẽ fail nếu thiếu outcome file hoặc schema không hợp lệ.
+`version` trong JSON, tên file và `RELEASE_VERSION` phải trùng nhau. Version hỗ trợ dạng `0.1.1`, `0.1.1.2` hoặc có tiền tố `v`, ví dụ `v0.1.1.2`. Deploy sẽ fail nếu thiếu outcome file hoặc schema không hợp lệ.
 
 Đặt credential service account **ngoài repository** rồi chạy deploy:
 

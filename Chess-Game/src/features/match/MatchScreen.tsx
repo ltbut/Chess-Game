@@ -601,7 +601,19 @@ export function MatchScreen() {
                 towerRangeSquare={specialSquare && room.boardState?.variantState?.transformed?.[specialSquare]?.cardId === 'tower' ? specialSquare : null}
                 towerRangeColor={room.boardState?.variantState?.transformed?.[specialSquare ?? '']?.color}
                 localColor={myColor}
-                targetCells={targetingCard ? (transformationTarget ? [transformationTarget] : []) : specialSkill?.target ? [specialSkill.target] : specialSkill?.victim ? [specialSkill.victim] : []}
+                targetCells={
+                  targetingCard === 'major-conflict'
+                    ? (majorConflictCenter ? [majorConflictCenter] : [])
+                    : targetingCard === 'tower' || targetingCard === 'charmer'
+                      ? (transformationTarget ? [transformationTarget] : [])
+                      : targetingCard
+                        ? targetCells
+                        : specialSkill?.target
+                          ? [specialSkill.target]
+                          : specialSkill?.victim
+                            ? [specialSkill.victim]
+                            : []
+                }
                 isTargeting={Boolean(targetingCard || specialSkill)}
                 targetRingClass={
                   targetingCard === 'major-conflict'

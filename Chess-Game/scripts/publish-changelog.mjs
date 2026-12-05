@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+const VERSION_PATTERN = /^v?\d+(?:\.\d+){2,3}$/;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS_DIR = resolve(ROOT, 'docs');
 
@@ -18,12 +18,12 @@ async function parseArgs() {
   // npm exposes `npm run deploy --version=0.1.2` as npm_config_version.
   const version = versionArg || process.env.RELEASE_VERSION || process.env.npm_config_version;
   if (version) {
-    if (!VERSION_PATTERN.test(version)) fail(`Invalid release version: ${version}. Use x.y.z.`);
+    if (!VERSION_PATTERN.test(version)) fail(`Invalid release version: ${version}. Use x.y.z, x.y.z.w, or prefix with v.`);
     return { version, publish };
   }
 
   const candidates = (await readdir(DOCS_DIR))
-    .map((fileName) => fileName.match(/^changelogs-(\d+\.\d+\.\d+)\.json$/)?.[1])
+    .map((fileName) => fileName.match(/^changelogs-(v?\d+(?:\.\d+){2,3})\.json$/)?.[1])
     .filter(Boolean);
   if (candidates.length === 1) {
     console.log(`[changelog] Using the only outcome file found: ${candidates[0]}.`);
@@ -32,7 +32,7 @@ async function parseArgs() {
   if (candidates.length > 1) {
     fail(`Multiple outcome files found (${candidates.join(', ')}). Set RELEASE_VERSION explicitly.`);
   }
-  fail('No outcome file found. Create docs/changelogs-x.y.z.json or set RELEASE_VERSION.');
+  fail('No outcome file found. Create docs/changelogs-x.y.z.json, docs/changelogs-x.y.z.w.json, or set RELEASE_VERSION.');
 }
 
 function validateDocument(raw, version, fileName) {
