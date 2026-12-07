@@ -27,7 +27,7 @@ export function createTheme(baseHex: string, opts?: { saturation?: number }): Ca
   const c = (sat: number, l: number) => `hsl(${h} ${Math.round(sat)}% ${l}%)`;
   return {
     background: c(s * 0.6, 8),
-    inset: c(s * 0.7, 16),
+    inset: c(s * 0.7, 10),
     outline: c(s * 0.7, 6),
     frameDark: c(s, 28),
     frame: c(s, 45),
@@ -198,6 +198,7 @@ export const CardTemplate: React.FC<CardTemplateProps> = ({
         width,
         aspectRatio: `${W} / ${H}`, // giữ tỉ lệ -> không méo
         containerType: "inline-size",
+        backgroundColor: "transparent",
         userSelect: "none",
         ...style,
       }}
@@ -268,10 +269,10 @@ export const CardTemplate: React.FC<CardTemplateProps> = ({
 
         <g clipPath={url("clip")}>
           {/* nền ngoài */}
-          <rect width={W} height={H} fill={t.background} />
+          <rect width={W} height={H} fill="transparent" />
 
           {/* thân khung */}
-          <rect x="25" y="45" width="734" height="1280" rx="14" fill={t.inset} stroke={t.outline} strokeWidth="6" />
+          <rect x="25" y="45" width="734" height="1280" rx="14" fill="transparent" stroke={t.outline} strokeWidth="6" />
           <rect x="36" y="56" width="712" height="1258" rx="8" fill="none" stroke={url("metal")} strokeWidth="6" />
           <rect x="36" y="56" width="712" height="1258" rx="8" fill="none" stroke={t.highlight} strokeWidth="1.5" opacity="0.6" />
 
@@ -337,12 +338,7 @@ export const CardTemplate: React.FC<CardTemplateProps> = ({
             strokeLinejoin="round"
           />
 
-          {/* vệt ánh kim chạy qua khung */}
-          {animated && (
-            <g style={{ mixBlendMode: "screen" }} pointerEvents="none">
-              <rect className="ct-shine" x="0" y="0" width="90" height={H} fill={t.highlight} opacity="0.22" />
-            </g>
-          )}
+          {/* The card surface stays clean; avoid a bright animated strip over artwork. */}
         </g>
       </svg>
 

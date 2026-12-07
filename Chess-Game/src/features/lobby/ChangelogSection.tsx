@@ -51,10 +51,13 @@ export function ChangelogSection() {
   };
 
   return (
-    <section className="mb-8" aria-labelledby="changelog-heading">
-      <h2 id="changelog-heading" className="text-lg font-semibold mb-4 flex items-center gap-2">
-        <History className="w-5 h-5 text-card-purple" /> Changelogs
-      </h2>
+    <section className="mt-4 mb-8 rounded-xl border border-white/10 bg-[#151e30]/95 p-4 shadow-xl shadow-black/20 sm:p-5" aria-labelledby="changelog-heading">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="changelog-heading" className="flex items-center gap-2 text-sm font-bold">
+          <History className="h-4 w-4 text-amber-300" /> Changelogs
+        </h2>
+        <span className="hidden text-[9px] text-slate-400 sm:block">Cập nhật cân bằng &amp; thẻ bài mới nhất</span>
+      </div>
       {loading ? (
         <div className="flex items-center gap-2 text-text-muted" role="status"><Loader2 className="w-4 h-4 animate-spin" /> Loading changelogs…</div>
       ) : error && entries.length === 0 ? (
@@ -62,12 +65,13 @@ export function ChangelogSection() {
       ) : entries.length === 0 ? (
         <Card className="p-5 text-sm text-text-muted">No changelogs published yet.</Card>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-3">
           {entries.map((entry) => (
-            <Card key={entry.id} className="p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2"><h3 className="font-semibold">v{entry.version} · {entry.title}</h3><time className="text-xs text-text-muted" dateTime={entry.releasedAt.toISOString()}>{entry.releasedAt.toLocaleDateString()}</time></div>
-              <p className="text-sm text-text-muted mb-3">{entry.summary}</p>
-              <ul className="list-disc list-inside space-y-1 text-sm text-text">{entry.changes.map((change) => <li key={change}>{change}</li>)}</ul>
+            <Card key={entry.id} className="border-white/5 bg-[#111a2a] p-3">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><span className="rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">v{entry.version}</span><time className="text-[9px] text-slate-400" dateTime={entry.releasedAt.toISOString()}>{entry.releasedAt.toLocaleDateString()}</time></div>
+              <h3 className="text-[11px] font-bold text-slate-100">{entry.title}</h3>
+              <p className="mt-1 line-clamp-3 text-[9px] leading-relaxed text-slate-400">{entry.summary}</p>
+              <ul className="mt-2 line-clamp-3 list-disc space-y-0.5 pl-3 text-[9px] text-slate-300">{entry.changes.map((change) => <li key={change}>{change}</li>)}</ul>
             </Card>
           ))}
           {error && <p className="text-sm text-danger">{error}</p>}

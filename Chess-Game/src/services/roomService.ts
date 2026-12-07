@@ -929,6 +929,24 @@ class RoomService {
     await remove(ref(rtdb, `presence/${uid}`));
   }
 
+  /** Subscribe to the number of authenticated clients currently online. */
+  subscribeToOnlineCount(onCount: (count: number) => void, onError?: (error: Error) => void): () => void {
+    return onValue(
+      ref(rtdb, 'presence'),
+      (snapshot) => {
+        const presence = snapshot.val() as Record<string, { status?: string }> | null;
+        const onlineCount = presence
+          ? Object.values(presence).filter((record) => record?.status === 'online').length
+          : 0;
+        onCount(onlineCount);
+      },
+      (error) => {
+        console.error('Failed to subscribe to online presence:', error);
+        onError?.(error);
+      },
+    );
+  }
+
   /** The colour a player sits on, or null when they are not in the room. */
   getPlayerColor(room: Room, uid: string): 'white' | 'black' | null {
     if (room.players.white?.uid === uid) return 'white';

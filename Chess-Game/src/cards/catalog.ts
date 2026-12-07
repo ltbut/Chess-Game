@@ -20,6 +20,15 @@ export type CardColor =
   | 'bronze'
   | 'purple';
 
+/** The rarity of a card, shown on the collection screen. */
+export type CardRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary';
+
+/** A single stat line shown on the collection screen. */
+export interface CardStat {
+  label: string;
+  value: string;
+}
+
 /** A card as it appears in the selection screen and the deck. */
 export interface CardDefinition {
   /** The stable id stored in the deck, e.g. "tower". */
@@ -43,6 +52,16 @@ export interface CardDefinition {
    * the game. "redeployment" means the side may reorder its back rank.
    */
   prepEffect?: 'redeployment';
+  /** What the card acts on, e.g. "Quân", "Bàn cờ", "Hàng sau". */
+  target?: string;
+  /** The mana cost of playing the card. */
+  mana?: number;
+  /** The rarity tier of the card. */
+  rarity?: CardRarity;
+  /** The stat lines shown in the collection detail panel. */
+  stats?: CardStat[];
+  /** The numbered rules shown in the collection detail panel. */
+  rules?: string[];
 }
 
 /** The six cards of the Phase 2 launch pool. */
@@ -55,6 +74,19 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     description:
       'Biến 1 Xe thành pháo đài: không di chuyển, mỗi lần bắn tiêu diệt 1 quân địch trong bán kính 5x5, hồi chiêu 3 lượt.',
     transformedSprite: 'the-tower',
+    target: 'Quân',
+    mana: 4,
+    rarity: 'Rare',
+    stats: [
+      { label: 'Quân cờ', value: 'Xe' },
+      { label: 'Hiệu tục', value: '3 lượt' },
+      { label: 'Hồi chiêu', value: '5 lượt' },
+    ],
+    rules: [
+      'Chọn 1 Xe chưa biến đổi trước khi thi hành hiệu ứng để đổi thành Tháp.',
+      'Nhiều vò tròn xung quanh Tháp không di chuyển được và đánh bắn trong bán kính 5x5.',
+      'Tấn công kẻ địch ở trong bán kính 5x5 tiêu diệt 1 quân không phải Hoàng gia.',
+    ],
   },
   {
     id: 'charmer',
@@ -64,6 +96,19 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     description:
       'Biến 1 Tốt: thôi miên 1 quân địch trong bán kính 5x5 và điều khiển nó đi 1 nước thường, hồi chiêu 6 lượt.',
     transformedSprite: 'the-charmer',
+    target: 'Quân',
+    mana: 5,
+    rarity: 'Epic',
+    stats: [
+      { label: 'Quân cờ', value: 'Tốt' },
+      { label: 'Hiệu tục', value: '6 lượt' },
+      { label: 'Hồi chiêu', value: '8 lượt' },
+    ],
+    rules: [
+      'Chọn 1 Tốt chưa biến đổi trước khi thi hành hiệu ứng để đổi thành Quyến Rã.',
+      'Quyến Rã có thể đi như một vua, bắt quân và chiếm ô xung quanh.',
+      'Tấn công một quân địch trong bán kính 5x5 để điều khiển nó đi 1 nước thường.',
+    ],
   },
   {
     id: 'small-reinforcements',
@@ -72,6 +117,19 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     points: 1,
     description:
       'Triệu hồi 1 Mã hoặc 1 Tượng vào 1 ô trống ở sân nhà khi đồng hồ của bạn còn dưới ngưỡng.',
+    target: 'Quân',
+    mana: 4,
+    rarity: 'Common',
+    stats: [
+      { label: 'Quân cờ', value: 'Mã hoặc Tượng' },
+      { label: 'Hiệu tục', value: '1 lượt' },
+      { label: 'Hồi chiêu', value: 'Không dùng lại' },
+    ],
+    rules: [
+      'Chọn 1 ô trống ở sân nhà để triệu hồi Mã hoặc Tượng vào ô đó.',
+      'Chỉ dùng được khi đồng hồ của bạn còn dưới 5 phút.',
+      'Thẻ dùng một lần duy nhất trong mỗi ván đấu.',
+    ],
   },
   {
     id: 'abyss',

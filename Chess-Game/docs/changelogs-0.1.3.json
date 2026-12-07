@@ -1,0 +1,12 @@
+{
+  "version": "0.1.3",
+  "title": "Redesign UI and Cards Collection",
+  "summary": "This update improves the visual experience for lobby and add cards collection.",
+  "changes": [
+    "Updated Login UI.",
+    "Updated Lobby UI.",
+    "Features: Cards Collection"
+    ],
+  "published": true,
+  "releasedAt": "2026-12-07T00:00:00.000Z"
+}

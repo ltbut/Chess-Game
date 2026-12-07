@@ -4,9 +4,9 @@ import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './contexts/useAuth';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { LobbyScreen } from './features/lobby/LobbyScreen';
+import { CollectionScreen } from './features/collection/CollectionScreen';
 import { MatchScreen } from './features/match/MatchScreen';
 import { ResultScreen } from './features/result/ResultScreen';
-import { CreateRoomScreen } from './features/room/CreateRoomScreen';
 import { JoinRoomScreen } from './features/room/JoinRoomScreen';
 import { WaitingRoomScreen } from './features/room/WaitingRoomScreen';
 import { CardSelectScreen } from './features/room/CardSelectScreen';
@@ -61,7 +61,8 @@ function AppRoutes() {
       <Route path="/login" element={<AuthRoute><LoginScreen /></AuthRoute>} />
 
       {/* Rooms */}
-      <Route path="/create-room" element={<ProtectedRoute><CreateRoomScreen /></ProtectedRoute>} />
+      {/* Legacy path: room creation now lives directly in the lobby. */}
+      <Route path="/create-room" element={<Navigate to="/lobby" replace />} />
       <Route path="/join-room" element={<ProtectedRoute><JoinRoomScreen /></ProtectedRoute>} />
       <Route path="/room/:roomId" element={<ProtectedRoute><WaitingRoomScreen /></ProtectedRoute>} />
       <Route path="/card-select/:roomId" element={<ProtectedRoute><CardSelectScreen /></ProtectedRoute>} />
@@ -70,8 +71,9 @@ function AppRoutes() {
       <Route path="/match/:roomId" element={<ProtectedRoute><MatchScreen /></ProtectedRoute>} />
       <Route path="/result" element={<ProtectedRoute><ResultScreen /></ProtectedRoute>} />
 
-      {/* Lobby */}
+      {/* Lobby and card collection */}
       <Route path="/lobby" element={<ProtectedRoute><LobbyScreen /></ProtectedRoute>} />
+      <Route path="/collection" element={<ProtectedRoute><CollectionScreen /></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/lobby" replace />} />
 
       {/* Fallback */}
