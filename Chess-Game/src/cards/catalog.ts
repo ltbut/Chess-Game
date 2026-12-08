@@ -89,6 +89,15 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     ],
   },
   {
+    id: 'shadow-horseman',
+    name: 'Shadow Horseman',
+    color: 'gold',
+    points: 0,
+    description: 'A stealth card that will introduce hidden-piece tactics in a future release.',
+    target: 'Quân',
+    rarity: 'Legendary',
+  },
+  {
     id: 'charmer',
     name: 'The Charmer',
     color: 'silver',
@@ -109,6 +118,15 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
       'Quyến Rã có thể đi như một vua, bắt quân và chiếm ô xung quanh.',
       'Tấn công một quân địch trong bán kính 5x5 để điều khiển nó đi 1 nước thường.',
     ],
+  },
+  {
+    id: 'the-spirit',
+    name: 'The Spirit',
+    color: 'silver',
+    points: 0,
+    description: 'A spirit card reserved for a future release and new stealth mechanics.',
+    target: 'Quân',
+    rarity: 'Legendary',
   },
   {
     id: 'small-reinforcements',

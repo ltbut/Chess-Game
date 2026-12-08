@@ -79,6 +79,7 @@ function cardTheme(color: CardColor): CardPreset | string {
 }
 
 function CollectionCard({ card, active, onClick }: { card: CardDefinition; active: boolean; onClick: () => void }) {
+  const comingSoon = card.id === 'shadow-horseman' || card.id === 'the-spirit';
   return (
     <div
       onClick={onClick}
@@ -93,16 +94,19 @@ function CollectionCard({ card, active, onClick }: { card: CardDefinition; activ
       }}
       className={`cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${active ? 'drop-shadow-lg' : ''}`}
     >
-      <CardTemplate
-        theme={cardTheme(card.color)}
-        width="100%"
-        animated={active}
-        footer={card.name.replace(/^The /, '')}
-      >
-        <div className="flex h-full w-full items-center justify-center p-5">
-          <CardArtwork card={card} className="h-auto w-[68%] drop-shadow-lg" />
-        </div>
-      </CardTemplate>
+      <div className="relative">
+        <CardTemplate
+          theme={cardTheme(card.color)}
+          width="100%"
+          animated={active}
+          footer={card.name.replace(/^The /, '')}
+        >
+          <div className="flex h-full w-full items-center justify-center p-5">
+            <CardArtwork card={card} className="h-auto w-[68%] drop-shadow-lg" />
+          </div>
+        </CardTemplate>
+        {comingSoon && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-200/60 bg-[#111a2a]/90 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-amber-200 shadow-lg">Coming soon</span>}
+      </div>
     </div>
   );
 }

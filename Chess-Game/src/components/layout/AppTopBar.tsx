@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
-import { ChevronDown, LogOut, Settings, Sparkles } from 'lucide-react';
+import { ChevronDown, LogOut, Settings } from 'lucide-react';
 
 /**
  * The top bar shared by the lobby and the collection screen.
@@ -50,7 +50,7 @@ export function AppTopBar({ onlineCount, rank }: { onlineCount?: number | null; 
             aria-label="Card collection"
             className="rounded-md border border-white/10 bg-white/5 p-2 text-slate-300 hover:bg-white/10"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <img src="/assets/card-icon/card-icon.png" alt="" className="h-3.5 w-3.5 object-contain" />
           </button>
           <button
             aria-label="Settings"
