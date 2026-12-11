@@ -1,6 +1,6 @@
 import { getCard } from '../../cards/catalog';
 import { Button } from '../ui/Button';
-import { iconByColor } from './PlayerCardIcons';
+import { iconByColor } from './cardIcons';
 import {
   REINFORCEMENTS_CARD_ID,
   MAJOR_CONFLICT_CARD_ID,
@@ -149,7 +149,7 @@ export function CardPanel({
         })}
       </div>
 
-      {(targetingCard === 'tower' || targetingCard === 'charmer') && (
+      {(targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit') && (
         <div className="mt-3 rounded-md bg-card-gold/10 p-2 text-sm">
           <p className="text-card-gold font-medium">
             Choose one eligible {targetingCard === 'tower' ? 'rook' : 'pawn'} ({transformationTargetSelected ? '1/1' : '0/1'})
@@ -160,7 +160,7 @@ export function CardPanel({
           <div className="mt-2 flex gap-2">
             <Button variant="secondary" size="sm" onClick={onCancel} disabled={pending}>Cancel</Button>
             <Button size="sm" onClick={onConfirm} disabled={!transformationTargetSelected || pending}>
-              {pending ? 'Using…' : `Use ${targetingCard === 'tower' ? 'The Tower' : 'The Charmer'}`}
+              {pending ? 'Using…' : `Use ${targetingCard === 'tower' ? 'The Tower' : targetingCard === 'charmer' ? 'The Charmer' : 'The Spirit'}`}
             </Button>
           </div>
         </div>

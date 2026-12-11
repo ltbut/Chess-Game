@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { BookOpen, History } from 'lucide-react';
 import { CARD_CATALOG, type CardColor, type CardDefinition } from '../../cards/catalog';
 import { CardArtwork } from '../../components/card/artwork/CardArtwork';
-import { CardTemplate, type CardPreset } from '../../components/card/CardTemplate';
+import { CardTemplate } from '../../components/card/CardTemplate';
+import type { CardPreset } from '../../components/card/cardTheme';
 import { AppTopBar } from '../../components/layout/AppTopBar';
 
 const COLORS: { id: CardColor; label: string }[] = [
@@ -79,7 +80,7 @@ function cardTheme(color: CardColor): CardPreset | string {
 }
 
 function CollectionCard({ card, active, onClick }: { card: CardDefinition; active: boolean; onClick: () => void }) {
-  const comingSoon = card.id === 'shadow-horseman' || card.id === 'the-spirit';
+  const comingSoon = card.id === 'shadow-horseman';
   return (
     <div
       onClick={onClick}

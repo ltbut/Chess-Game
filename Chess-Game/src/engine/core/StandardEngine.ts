@@ -164,7 +164,7 @@ export class StandardEngine implements IChessEngine {
   }
 
   /** No card effects exist in the classic game. */
-  public hasCardEffect(_square: string): boolean {
+  public hasCardEffect(): boolean {
     return false;
   }
 

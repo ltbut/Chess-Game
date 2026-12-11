@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { Card } from '../../components/ui/Card';
@@ -12,9 +12,9 @@ export function ChangelogSection() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isInitialLoad = useRef(true);
 
   const loadFirstPage = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const page = await getChangelogsPage();
@@ -30,8 +30,12 @@ export function ChangelogSection() {
   }, []);
 
   // The initial request synchronizes this component with Firestore.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void loadFirstPage(); }, [loadFirstPage]);
+  useEffect(() => {
+    if (isInitialLoad.current) {
+      isInitialLoad.current = false;
+      loadFirstPage();
+    }
+  }, [loadFirstPage]);
 
   const loadMore = async () => {
     if (loadingMore || !hasMore || !cursor) return;

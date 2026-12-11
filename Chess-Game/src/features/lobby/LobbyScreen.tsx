@@ -137,10 +137,7 @@ export function LobbyScreen() {
         <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-xl font-bold tracking-wide text-[#f0e9dc] sm:text-2xl">Sảnh Đấu Chiến Thuật</h1>
-            <p className="mt-1 text-[11px] text-slate-300">Tạo phòng đấu cùng bạn bè, thiết lập thời gian và kích hoạt thẻ bài cường hóa quân cờ.</p>
-          </div>
-          <div className="flex rounded-lg border border-white/10 bg-[#111a2b]/80 p-1 text-[10px] font-semibold">
-            {MODE_OPTIONS.map((option) => <button key={option.id} onClick={() => setMode(option.id)} className={`rounded-md px-3 py-1.5 transition ${mode === option.id ? 'bg-[#f2cc4b] text-[#241c09] shadow' : 'text-slate-300 hover:bg-white/5'}`}>{option.label}</button>)}
+            <p className="mt-1 text-[11px] text-slate-300">Tạo phòng đấu cùng bạn bè, thiết lập thời gian và chuyển đổi chế độ chơi.</p>
           </div>
         </div>
 
@@ -154,7 +151,20 @@ export function LobbyScreen() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-white/10 bg-[#111a2a]/80 p-3">
                   <h3 className="text-[11px] font-bold">Create Room</h3>
-                  <p className="mt-1 min-h-8 text-[9px] leading-relaxed text-slate-400">Khởi tạo bàn đấu mới với bộ luật và thời gian đã chọn.</p>
+                  <div className="mb-2 flex items-center gap-2 rounded-md border border-white/10 bg-[#111a2b]/80 p-1.5 text-[9px]">
+                    <Shield className="h-3 w-3 text-amber-300" />
+                    <span className="font-medium text-slate-200">Chế độ:</span>
+                    {MODE_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        onClick={() => setMode(option.id)}
+                        className={`ml rounded-md px-2 py-0.5 text-xs font-semibold transition ${mode === option.id ? 'bg-amber-300 text-[#241c09]' : 'text-slate-300 hover:bg-white/5'}`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 min-h-8 text-[9px] leading-relaxed text-slate-400">Khởi tạo bàn đấu mới với bộ luật và thời gian đã chọn. Mode: <span className={`font-bold ${mode === 'card' ? 'text-amber-300' : 'text-sky-300'}`}>{mode === 'card' ? 'Chessard (Thẻ bài)' : 'Classic Chess'}</span></p>
                   {createdCode && <div className="mt-2 flex items-center justify-between rounded-md bg-black/30 px-2 py-1.5 font-mono text-[10px]"><span>{createdCode}</span><button onClick={() => void handleCopyCode()} className="flex items-center gap-1 text-slate-300">{copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}{copied ? 'Đã chép' : 'Sao chép'}</button></div>}
                   <button onClick={() => void handleCreateRoom()} disabled={busy !== null} className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md bg-[#f2cc4b] text-[11px] font-bold text-[#281e08] transition hover:bg-[#ffdb62] disabled:opacity-60"><PlusCircle className="h-3.5 w-3.5" />{busy === 'create' ? 'Đang tạo…' : 'Create Room'}</button>
                 </div>

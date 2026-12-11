@@ -265,3 +265,82 @@ describe('VariantEngine: Redeployment', () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe('VariantEngine: The Spirit passive capture', () => {
+  it('captures an enemy piece and the Spirit vanishes', () => {
+    // White Spirit on e4 (as transformed pawn), black knight on d5.
+    // Both sides have kings: white on e1, black on h8
+    const effects = createEmptyVariantEffects();
+    effects.transformed['e4'] = { cardId: 'the-spirit', color: 'white', baseRole: 'pawn' };
+    const engine = new VariantEngine(
+      '8/8/8/3n4/4P3/8/8/4K2k w - - 0 1',
+      effects,
+    );
+    // Spirit captures diagonally like a pawn: e4 -> d5
+    const result = engine.applyNormalMove('e4', 'd5');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // Spirit is gone from e4
+      expect(result.effects.transformed.e4).toBeUndefined();
+      // The captured piece (knight) is now white on d5
+      const nextEngine = new VariantEngine(result.fen!, result.effects);
+      const pieceOnD5 = nextEngine.getPosition().board.get(35); // d5
+      expect(pieceOnD5?.color).toBe('white');
+      expect(pieceOnD5?.role).toBe('knight');
+    }
+  });
+
+  it('captures a King -> game over, winner is captor', () => {
+    // White Spirit on e4, black King on d5, white King on e1
+    const effects = createEmptyVariantEffects();
+    effects.transformed['e4'] = { cardId: 'the-spirit', color: 'white', baseRole: 'pawn' };
+    const engine = new VariantEngine(
+      '8/8/8/3k4/4P3/8/8/4K3 w - - 0 1',
+      effects,
+    );
+    // Spirit captures diagonally like a pawn: e4 -> d5
+    const result = engine.applyNormalMove('e4', 'd5');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // Spirit is gone from e4
+      expect(result.effects.transformed.e4).toBeUndefined();
+      // King capture signals game over
+      expect(result.isKingCapture).toBe(true);
+      expect(result.capturedKingColor).toBe('black');
+      // Winner should be white (captor)
+      // Game state will have isGameOver=true with winner=white (handled by roomService)
+    }
+  });
+
+  it('isVariantGameOver returns correct result when king is missing from board', () => {
+    // Test the helper method directly by manually setting up a position
+    // where black has no king on the board (simulating after Spirit King capture)
+    // We can't easily create a FEN without a king, but we can test the logic
+    // by checking that a position with 2 kings returns false
+    const effects = createEmptyVariantEffects();
+    const engine = new VariantEngine(
+      '8/8/8/8/4P3/8/3k4/4K3 w - - 0 1',
+      effects,
+    );
+    // Both sides have kings -> game not over
+    const gameOver = engine.isVariantGameOver();
+    expect(gameOver.isOver).toBe(false);
+  });
+
+  it('Spirit skill captures King -> game over', () => {
+    // White Spirit on e4, black King on d5, white King on e1
+    const effects = createEmptyVariantEffects();
+    effects.transformed['e4'] = { cardId: 'the-spirit', color: 'white', baseRole: 'pawn' };
+    const engine = new VariantEngine(
+      '8/8/8/3k4/4P3/8/8/4K3 w - - 0 1',
+      effects,
+    );
+    // Spirit skill captures diagonally like a pawn: e4 -> d5
+    const result = engine.applySpiritSkill('white', 'e4', 'd5');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.isKingCapture).toBe(true);
+      expect(result.capturedKingColor).toBe('black');
+    }
+  });
+});

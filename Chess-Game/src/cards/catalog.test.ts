@@ -7,8 +7,10 @@ import {
 } from './catalog';
 
 describe('card catalog', () => {
-  it('lists the six launch-pool cards, one per color', () => {
-    expect(CARD_CATALOG).toHaveLength(6);
+  it('lists all catalog cards', () => {
+    // The catalog now includes the 6 launch-pool cards plus 2 additional cards
+    // (shadow-horseman and the-spirit) which share gold/silver colors
+    expect(CARD_CATALOG).toHaveLength(8);
     const colors = new Set(CARD_CATALOG.map((c) => c.color));
     expect(colors.size).toBe(6);
   });
@@ -16,12 +18,15 @@ describe('card catalog', () => {
   it('resolves cards by id', () => {
     expect(getCard('tower')?.name).toBe('The Tower');
     expect(getCard('major-conflict')?.points).toBe(5);
+    expect(getCard('the-spirit')?.name).toBe('The Spirit');
+    expect(getCard('shadow-horseman')?.name).toBe('Shadow Horseman');
     expect(getCard('does-not-exist')).toBeUndefined();
   });
 
   it('marks the transformable cards with their sprite', () => {
     expect(getCard('tower')?.transformedSprite).toBe('the-tower');
     expect(getCard('charmer')?.transformedSprite).toBe('the-charmer');
+    expect(getCard('the-spirit')?.transformedSprite).toBe('the-spirit');
     expect(getCard('abyss')?.transformedSprite).toBeUndefined();
   });
 });
@@ -46,11 +51,10 @@ describe('deck validation', () => {
   });
 
   it('rejects two cards of the same color', () => {
-    // The launch pool has one card per color, so test with a duplicated
-    // color by constructing the same-color pair directly is not possible;
-    // instead assert the color-set invariant used by isValidDeck:
-    const goldCards = CARD_CATALOG.filter((c) => c.color === 'gold');
-    expect(goldCards).toHaveLength(1);
+    // The catalog now has multiple cards of the same color (e.g., gold: tower + shadow-horseman)
+    // isValidDeck should still reject decks with two cards of the same color
+    expect(isValidDeck(['tower', 'shadow-horseman'])).toBe(false);
+    expect(isValidDeck(['charmer', 'the-spirit'])).toBe(false);
     expect(isValidDeck(['tower', 'unknown', 'tower'])).toBe(false);
   });
 

@@ -225,8 +225,8 @@ export function MatchScreen() {
     async (row: number, col: number) => {
       if (!isMyTurn || isGameOver || cardPending) return;
 
-      // Tower/Charmer transformation targets exactly one own base piece.
-      if (targetingCard === 'tower' || targetingCard === 'charmer') {
+      // Tower/Charmer/Spirit transformation targets exactly one own base piece.
+      if (targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit') {
         const cell: GridCoord = { row, col };
         const selectedPiece = board[row]?.[col] ?? '';
         const expectedRole = targetingCard === 'tower' ? 'r' : 'p';
@@ -380,6 +380,7 @@ export function MatchScreen() {
       cardPending,
       holes,
       room?.boardState?.variantState?.transformed,
+      room?.boardState?.variantState?.barrier,
       specialSkill,
       charmerDestinations,
     ],
@@ -408,7 +409,7 @@ export function MatchScreen() {
   }, []);
 
   const handleConfirmCard = useCallback(async () => {
-    if (targetingCard === 'tower' || targetingCard === 'charmer') {
+    if (targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit') {
       if (!transformationTarget || cardPending) return;
       setCardPending(true);
       const ok = await actions.useCard(
@@ -465,7 +466,7 @@ export function MatchScreen() {
       }
       return;
     }
-  }, [actions, targetingCard, targetCells, cardPending, majorConflictCenter, summonRole, myTimer.remainingMs]);
+  }, [actions, targetingCard, targetCells, cardPending, majorConflictCenter, summonRole, myTimer.remainingMs, transformationTarget]);
 
   // Reset targeting when it stops being the local player's turn or the game
   // ends, and drop picked squares when the position changes (a card just
@@ -604,7 +605,7 @@ export function MatchScreen() {
                 targetCells={
                   targetingCard === 'major-conflict'
                     ? (majorConflictCenter ? [majorConflictCenter] : [])
-                    : targetingCard === 'tower' || targetingCard === 'charmer'
+                    : targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit'
                       ? (transformationTarget ? [transformationTarget] : [])
                       : targetingCard
                         ? targetCells
@@ -620,14 +621,18 @@ export function MatchScreen() {
                     ? 'ring-card-purple'
                     : targetingCard === 'small-reinforcements'
                       ? 'ring-card-green'
-                      : 'ring-card-blue'
+                      : targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit'
+                        ? 'ring-card-gold'
+                        : 'ring-card-blue'
                 }
                 targetBadgeClass={
                   targetingCard === 'major-conflict'
                     ? 'bg-card-purple'
                     : targetingCard === 'small-reinforcements'
                       ? 'bg-card-green'
-                      : 'bg-card-blue'
+                      : targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit'
+                        ? 'bg-card-gold'
+                        : 'bg-card-blue'
                 }
               />
             </div>
@@ -709,7 +714,7 @@ export function MatchScreen() {
               clockMs={myTimer.remainingMs}
               majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
-              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' ? (transformationTarget ? 1 : 0) : targetCells.length}
+              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit' ? (transformationTarget ? 1 : 0) : targetCells.length}
               transformationTargetSelected={Boolean(transformationTarget)}
               summonRole={summonRole}
               targetError={cardTargetError}
@@ -821,7 +826,7 @@ export function MatchScreen() {
               clockMs={myTimer.remainingMs}
               majorConflictActive={Boolean(room.boardState?.variantState?.barrier)}
               targetingCard={targetingCard}
-              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' ? (transformationTarget ? 1 : 0) : targetCells.length}
+              targetCount={targetingCard === 'tower' || targetingCard === 'charmer' || targetingCard === 'the-spirit' ? (transformationTarget ? 1 : 0) : targetCells.length}
               transformationTargetSelected={Boolean(transformationTarget)}
               summonRole={summonRole}
               targetError={cardTargetError}

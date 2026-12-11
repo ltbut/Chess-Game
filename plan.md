@@ -1,96 +1,122 @@
-# Plan: Redesign lobby and integrate room creation
+# Plan: Implement The Spirit card skill
 
 ## Context
 
-The current lobby is a simple vertical layout and sends users to a separate `/create-room` screen. The requested design is a denser tactical dashboard like the reference image: a top navigation bar, title and mode toggle, an integrated Play with a Friend panel, a two-column stats/time-control layout, and a changelog strip at the bottom. Room creation must happen directly in the lobby; the standalone `/create-room` flow should no longer be used.
+The Spirit is a Silver card currently marked as "Coming soon" in the collection. This plan implements its full in-game mechanics:
+- One-time transformation: choose one own pawn and turn it into The Spirit.
+- Skill: when The Spirit captures an enemy non-king piece, that piece switches sides, stays on the destination square, and The Spirit disappears. If the captured piece was a transformed piece (Tower/Charmer), it loses all special abilities and reverts to its base role.
+- One-shot card: consumes the turn, marks the card as used, no cooldown.
+- Respects opening lock (cards unlock from move 6).
+- No mana/points system in catalog.
+
+The implementation follows the existing patterns used by Tower, Charmer, and other cards.
 
 ## Recommended approach
 
-### 1. Move room creation state and action into the lobby
+### 1. Extend the card catalog (`src/cards/catalog.ts`)
 
-Update `src/features/lobby/LobbyScreen.tsx` to own:
+Update the existing `the-spirit` entry:
+- Remove `mana`, `points`, `rarity` fields
+- Keep `target: 'Quân'`, `transformedSprite: 'the-spirit'`
+- Update `description` with clear one-line summary
+- Add `stats` and `rules` fields matching the new mechanics
 
-- Game mode selection (`classic` / `card`) using the existing `RoomMode` type.
-- Selected time control and increment using the existing `TIME_CONTROLS` and `useGameStore`.
-- Create-room loading/error state.
-- Inline room code generation/display and copy action after successful creation, then navigate to `/room/{roomId}` as the existing flow does.
-- Join-room code input, validation, loading/error state, and `roomService.joinRoom()` call, then navigate to `/room/{code}`.
+### 2. Extend card logic types and constants (`src/services/cardLogic.ts`)
 
-The existing create-room and join-room service calls and player identity construction should be reused from `CreateRoomScreen.tsx` and `JoinRoomScreen.tsx`, not duplicated with different data semantics. Extract a small shared player identity helper only if needed to avoid duplication.
+- Add `'the-spirit'` to `InGameCardId` union.
+- Add `SPIRIT_CARD_ID = 'the-spirit'` constant.
+- Extend `cardUnavailableReason`:
+  - Allow transform if card in deck and not used.
+  - Allow skill if The Spirit transformed piece exists and it's the owner's turn.
+  - Respect opening lock (move 6) like Tower/Charmer skills.
+  - Check if card already used (one-shot).
+- Add `cardUsed` check for one-shot tracking.
 
-The lobby panel should present:
+### 3. Add Spirit skill to VariantEngine (`src/engine/VariantEngine.ts`)
 
-- Two side-by-side actions/fields for Create Room and Join Room.
-- A compact mode toggle matching the reference (`Chessard (Thẻ bài)` and `Classic Chess`).
-- Time control cards (`1+0`, `3+2`, `5+3`, `10+5` or the closest supported controls), while preserving the actual configured values used by `roomService`. If a reference preset is not currently supported, add it to `TIME_CONTROLS` only after checking all consumers and tests; otherwise label the existing presets accurately.
-- Create and join buttons with inline validation and disabled/loading states.
+- Add `applySpiritSkill(owner, spiritSquare, targetSquare)`:
+  - Validate owner has a Spirit on `spiritSquare`.
+  - Target square must contain an enemy non-king piece.
+  - Cannot capture King.
+  - The captured piece changes color to owner's color.
+  - The Spirit piece is removed from board and from `transformed` map.
+  - If captured piece was transformed (Tower/Charmer), it reverts to base role (rook/pawn) and loses transformed state.
+  - Returns new FEN and updated `transformed` map.
 
-### 2. Redesign the lobby visual hierarchy
+### 4. Update roomService (`src/services/roomService.ts`)
 
-Replace the current generic `max-w-4xl` layout with a responsive dashboard container matching the screenshot:
+- Import `SPIRIT_CARD_ID` from cardLogic.
+- In `useCard`:
+  - Add branch for `SPIRIT_CARD_ID`.
+  - Expect `targets.length === 1` (the destination square of the capture).
+  - Look up the Spirit piece from `transformed` map (like Tower/Charmer).
+  - Call `engine.applySpiritSkill(color, spiritSquare, targetSquare)`.
+  - On success:
+    - Mark card as used (`cardState/${color}/used`).
+    - Write move to history with type `'card'`, `cardId: 'the-spirit'`.
+    - Update `boardState` with new FEN, lastMove, and updated `transformed` map.
+    - Flip turn using `withTurnConsumed` (skill consumes turn).
 
-- Full-screen `/assets/lobby/bg.jpg` background with a dark navy overlay.
-- Header with Chessard branding, online/season badge, utility buttons, avatar, display name, and ELO; retain the existing sign-out menu behavior.
-- Main heading and subtitle.
-- Mode selector aligned to the heading.
-- Desktop two-column grid: wider left column for Play with a Friend and Time Control, narrower right column for Your Stats.
-- Bottom full-width Changelogs panel using the existing `ChangelogSection` behavior.
-- Mobile layout collapses to one column, keeps all controls usable, and avoids horizontal overflow.
+### 5. Update card catalog entry (`src/cards/catalog.ts`)
 
-Use existing UI tokens/components where they fit (`Card`, `Button`, `Badge`, `Input`) and use Lucide icons. Do not hardcode fake rank/stat values beyond the current profile fallback; render available profile values and keep absent data clearly labeled.
+- Complete the `the-spirit` entry:
+  - `id: 'the-spirit'`
+  - `name: 'The Spirit'`
+  - `color: 'silver'`
+  - `target: 'Quân'`
+  - `transformedSprite: 'the-spirit'`
+  - `description`: clear one-line summary
+  - `stats`: ['Quân cờ', 'Tốt'], ['Hiệu tục', '1 lần'], ['Hồi chiêu', 'Không dùng lại']
+  - `rules`: array describing the skill
 
-### 3. Stats and changelog presentation
+### 6. Collection screen (`src/features/collection/CollectionScreen.tsx`)
 
-Adapt the existing stats area into compact ELO cards for Classic ELO, Card ELO, and saved decks. Preserve profile-derived values and add small supporting labels only where data exists.
+- The Spirit already exists in catalog with proper artwork.
+- Remove `comingSoon` flag logic for `'the-spirit'`.
+- The card should appear normally in the Silver tab without "Coming soon" badge.
 
-Keep `ChangelogSection` at the bottom, but adjust its wrapper/layout if necessary so its first five newest Firestore entries appear as compact release cards on desktop and stack cleanly on mobile. The existing pagination, loading, error, and retry behavior remains intact.
+### 7. Card artwork
 
-### 4. Remove the standalone create-room route
+- `CardArtwork` already routes `'the-spirit'` to `TheSpiritArtwork` (created earlier).
+- `TheSpiritArtwork` uses `/assets/pieces/black/the-spirit.png` (already exists).
 
-Update `src/App.tsx`:
+### 8. Tests
 
-- Remove the `CreateRoomScreen` import.
-- Remove the `/create-room` route.
-- Keep `/join-room` only if it remains useful as a deep-link fallback; the new primary join flow is inline in the lobby. Prefer redirecting `/create-room` to `/lobby` rather than leaving a dead route, so existing bookmarks do not produce an unexpected 404.
-- Keep `/room/:roomId`, `/card-select/:roomId`, `/match/:roomId`, `/result`, and auth routing unchanged.
+- Add unit tests in `src/services/cardLogic.test.ts` for:
+  - `cardUnavailableReason` with the-spirit.
+  - `cardUsed` check for the-spirit.
+- Add engine tests in `src/engine/VariantEngine.test.ts` for:
+  - `applySpiritSkill` success case.
+  - Capturing normal piece.
+  - Capturing Tower/Charmer reverts to base.
+  - Cannot capture King.
+  - Cannot capture own piece.
+  - Spirit disappears after skill.
 
-The old `CreateRoomScreen.tsx` can remain temporarily unused for safe rollback, but should not be reachable from the UI. If the project prefers removal, delete it only after verifying no imports remain.
+## Critical files to modify
 
-### 5. Tests and verification
+| File | Changes |
+|------|---------|
+| `src/cards/catalog.ts` | Complete the-spirit entry, remove mana/points/rarity |
+| `src/services/cardLogic.ts` | Add SPIRIT_CARD_ID, extend InGameCardId, cardUnavailableReason, cardUsed |
+| `src/engine/VariantEngine.ts` | Add applySpiritSkill method |
+| `src/services/roomService.ts` | Handle the-spirit in useCard |
+| `src/features/collection/CollectionScreen.tsx` | Remove Coming soon for the-spirit |
 
-Add or update tests for the extracted lobby room actions/helpers where practical:
-
-- Correct player identity and selected time control are passed to `roomService.createRoom()`.
-- Invalid join codes are rejected before the service call.
-- Mode toggle passes `classic` or `card` correctly.
-- Loading/error states prevent duplicate submissions.
-- `/create-room` redirects to `/lobby` and lobby no longer navigates there.
-
-Run:
+## Verification
 
 ```bash
-npm test
 npm run build
-npm run lint
+npm test
+npm run test:engine
 ```
 
-Manually verify at desktop and mobile widths:
-
-- Lobby matches the reference hierarchy.
-- Create Room works without leaving `/lobby` before navigation to the waiting room.
-- Join Room works from the inline code field.
-- Classic/Card mode selection is visible and changes the created room mode.
-- Time controls persist into room creation.
-- Stats and changelogs remain visible.
-- No horizontal scrolling or clipped controls on mobile.
-
-## Critical files
-
-- `Chess-Game/src/features/lobby/LobbyScreen.tsx` — primary redesign and inline create/join flows.
-- `Chess-Game/src/features/lobby/ChangelogSection.tsx` — compact responsive changelog presentation if needed.
-- `Chess-Game/src/App.tsx` — remove standalone create-room route and redirect legacy path.
-- `Chess-Game/src/features/room/CreateRoomScreen.tsx` — source pattern for room creation; likely becomes unused.
-- `Chess-Game/src/features/room/JoinRoomScreen.tsx` — source pattern for join validation; likely remains as fallback.
-- `Chess-Game/src/stores/useGameStore.ts` — existing time-control state and presets.
-- `Chess-Game/src/services/roomService.ts` — reuse existing create/join APIs.
-- `Chess-Game/src/contexts/authContextDefinition.ts` — available profile/stat fields.
+Manual verification:
+1. Open `/collection` → Silver tab → The Spirit should show without "Coming soon".
+2. Create a Card mode room → pick The Spirit → start game.
+3. Transform a pawn into The Spirit.
+4. On later turn, use The Spirit to capture an enemy piece.
+5. Verify captured piece changes color, The Spirit vanishes.
+6. Capture a Tower/Charmer → verify it reverts to rook/pawn.
+7. Cannot capture King.
+8. Card marked used, cannot reuse.

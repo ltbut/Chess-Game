@@ -25,7 +25,7 @@
           "variantState": {
             "transformed": {
               "$square": {
-                ".validate": "newData.hasChildren(['cardId', 'color', 'baseRole']) && (newData.child('color').val() === 'white' || newData.child('color').val() === 'black') && (((newData.child('cardId').val() === 'tower') && (newData.child('baseRole').val() === 'rook')) || ((newData.child('cardId').val() === 'charmer') && (newData.child('baseRole').val() === 'pawn')))"
+                ".validate": "newData.hasChildren(['cardId', 'color', 'baseRole']) && (newData.child('color').val() === 'white' || newData.child('color').val() === 'black') && (((newData.child('cardId').val() === 'tower') && (newData.child('baseRole').val() === 'rook')) || ((newData.child('cardId').val() === 'charmer') && (newData.child('baseRole').val() === 'pawn')) || ((newData.child('cardId').val() === 'the-spirit') && (newData.child('baseRole').val() === 'pawn')))"
               }
             }
           }

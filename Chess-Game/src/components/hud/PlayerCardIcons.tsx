@@ -1,17 +1,9 @@
 import { useEffect, useRef } from 'react';
 import tippy, { type Instance } from 'tippy.js';
 import 'tippy.js/dist/tippy.css';
-import { getCard, type CardColor } from '../../cards/catalog';
+import { getCard } from '../../cards/catalog';
 import type { RoomCardSide } from '../../types/room';
-
-const iconByColor: Record<CardColor, string> = {
-  gold: '/assets/card-icon/gold-card-icon.png',
-  silver: '/assets/card-icon/silver-card-icon.png',
-  green: '/assets/card-icon/green-card-icon.png',
-  blue: '/assets/card-icon/blue-card-icon.png',
-  bronze: '/assets/card-icon/bronze-card-icon.png',
-  purple: '/assets/card-icon/purple-card-icon.png',
-};
+import { iconByColor } from './cardIcons';
 
 function ids(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
@@ -57,4 +49,3 @@ export function CardIcon({ id, side, compact = false }: { id: string; side: Room
   );
 }
 
-export { iconByColor };

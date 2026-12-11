@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "title": "New Card: The Spirit and bugs fixed",
+  "summary": "The first card-mode release adds the lobby and room flow, pre-match card selection, synchronized card gameplay, and the initial six-card pool.",
+  "changes": [
+    "The Spirit: Turned into a pawn that I captured.",
+    "Fix: add border for choosen piece",
+    "And more."
+  ],
+  "published": true,
+  "releasedAt": "2026-12-11T00:00:00.000Z"
+}

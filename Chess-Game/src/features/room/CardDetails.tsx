@@ -1,6 +1,7 @@
-import { CardTemplate, type CardPreset } from '../../components/card/CardTemplate';
+import { CardTemplate } from '../../components/card/CardTemplate';
 import type { CardDefinition, CardColor } from '../../cards/catalog';
 import { CardArtwork } from '../../components/card/artwork/CardArtwork';
+import type { CardPreset } from '../../components/card/cardTheme';
 
 function theme(color: CardColor): CardPreset | string {
   return color === 'bronze' ? '#B87333' : color;

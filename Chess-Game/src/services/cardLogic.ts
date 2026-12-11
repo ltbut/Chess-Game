@@ -21,7 +21,7 @@ export const CARD_OPENING_LOCK_FULL_MOVES = 6;
 export const ABYSS_COOLDOWN_TURNS = 15;
 
 /** The ids of card actions implemented in-game. */
-export type InGameCardId = 'abyss' | 'small-reinforcements' | 'major-conflict' | 'tower' | 'charmer';
+export type InGameCardId = 'abyss' | 'small-reinforcements' | 'major-conflict' | 'tower' | 'charmer' | 'the-spirit';
 
 
 /** The stable ids of the card actions. */
@@ -29,6 +29,7 @@ export const REINFORCEMENTS_CARD_ID = 'small-reinforcements';
 export const MAJOR_CONFLICT_CARD_ID = 'major-conflict';
 export const TOWER_CARD_ID = 'tower';
 export const CHARMER_CARD_ID = 'charmer';
+export const SPIRIT_CARD_ID = 'the-spirit';
 export const MAJOR_CONFLICT_TURNS = 10;
 
 /** How many of the owner's turns the Tower skill stays on cooldown. */
@@ -167,6 +168,7 @@ export function cardUnavailableReason(
   if (boardState.fullMoveNumber < CARD_OPENING_LOCK_FULL_MOVES) {
     return `Cards unlock from move ${CARD_OPENING_LOCK_FULL_MOVES}.`;
   }
+  if (cardId === SPIRIT_CARD_ID && cardUsed(side, cardId)) return `${card.name} has already been used.`;
   const cooldown = cooldownOf(side, cardId);
   if (cooldown > 0) return `${card.name} is on cooldown: ${cooldown} turns.`;
   return null;

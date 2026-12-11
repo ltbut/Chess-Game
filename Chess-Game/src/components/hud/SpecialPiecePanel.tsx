@@ -36,6 +36,7 @@ export function SpecialPiecePanel({
   const card = getCard(piece.cardId as InGameCardId);
   const isTower = piece.cardId === 'tower';
   const isCharmer = piece.cardId === 'charmer';
+  const isSpirit = piece.cardId === 'the-spirit';
   const description = isTower
     ? 'Cannot move. Destroy an enemy piece within the 5×5 skill range.'
     : isCharmer
@@ -52,22 +53,30 @@ export function SpecialPiecePanel({
         <button type="button" onClick={onClose} className="text-text-muted hover:text-text" aria-label="Close special piece panel">×</button>
       </div>
       <p className="mt-2 text-xs text-text-muted">{description}</p>
-      <p className="mt-2 text-xs font-medium">
-        {cooldown > 0 ? `Skill cooldown: ${cooldown} turns` : 'Skill ready'}
-      </p>
-      {isCharmer && (
+      {isSpirit ? (
+        <p className="mt-2 text-xs font-medium text-card-gold">
+          Passive — the effect triggers automatically when the Spirit captures.
+        </p>
+      ) : (
+        <p className="mt-2 text-xs font-medium">
+          {cooldown > 0 ? `Skill cooldown: ${cooldown} turns` : 'Skill ready'}
+        </p>
+      )}
+      {(isCharmer || isSpirit) && (
         <Button className="mt-3 w-full" size="sm" variant="secondary" onClick={onMove} disabled={!isMyTurn || pending}>
-          Move / capture like a king
+          {isSpirit ? 'Move / capture like a king' : 'Move / capture like a king'}
         </Button>
       )}
-      <Button
-        className="mt-2 w-full"
-        size="sm"
-        onClick={onSkill}
-        disabled={!isMyTurn || pending || cooldown > 0}
-      >
-        {pending ? 'Preparing…' : isTower ? 'Choose Tower target' : 'Use Charmer skill'}
-      </Button>
+      {(isTower || isCharmer) && (
+        <Button
+          className="mt-2 w-full"
+          size="sm"
+          onClick={onSkill}
+          disabled={!isMyTurn || pending || cooldown > 0}
+        >
+          {pending ? 'Preparing…' : isTower ? 'Choose Tower target' : 'Use Charmer skill'}
+        </Button>
+      )}
       {targetSelected && (
         <>
           <p className="mt-2 text-xs text-card-gold">{targetLabel}</p>

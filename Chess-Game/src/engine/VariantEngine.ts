@@ -14,6 +14,7 @@
  */
 
 import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
 import { parseSquare } from 'chessops/util';
 import { gridToSquare, squareToGrid, algebraicToGrid } from './grid/coords';
 import { fenToPosition, positionToFen } from './grid/board';
@@ -39,7 +40,7 @@ export type GridPair = [number, number];
 
 /** The result of a pure effect application. */
 export type EffectResult =
-  | { ok: true; effects: VariantEffects; fen?: string }
+  | { ok: true; effects: VariantEffects; fen?: string; isKingCapture?: true; capturedKingColor?: 'white' | 'black' }
   | { ok: false; reason: string };
 
 const HOLES_PER_ABYSS = 3;
@@ -81,8 +82,18 @@ export class VariantEngine {
 
   constructor(fen: string, effects: VariantEffects = createEmptyVariantEffects()) {
     const parsed = fenToPosition(fen);
-    if (!parsed) throw new Error(`Invalid FEN for variant engine: ${fen}`);
-    this.pos = parsed;
+    if (!parsed) {
+      // Fall back to setupUnchecked for variant positions that may be temporarily
+      // illegal in standard chess (e.g., during Spirit king capture). We skip
+      // validate() so the position can be manipulated and the next move applied.
+      const setup = parseFen(fen);
+      if (setup.isErr) throw new Error(`Invalid FEN for variant engine: ${fen}`);
+      const pos = Chess.default();
+      (pos as unknown as { setupUnchecked: (s: unknown) => void }).setupUnchecked(setup.unwrap());
+      this.pos = pos;
+    } else {
+      this.pos = parsed;
+    }
     this.effects = effects;
     this.holeSet = new Set(effects.holes);
   }
@@ -114,7 +125,7 @@ export class VariantEngine {
     const dests: string[] = [];
     const fromKey = this.squareToString(fromSq);
     const transformed = this.effects.transformed[fromKey];
-    const candidateSquares = transformed?.cardId === 'charmer'
+    const candidateSquares = transformed?.cardId === 'charmer' || transformed?.cardId === 'the-spirit'
       ? this.adjacentSquares(from)
       : this.pos.dests(fromSq);
     for (const toSq of candidateSquares) {
@@ -131,6 +142,11 @@ export class VariantEngine {
         const destinationPiece = this.pos.board.get(toSq);
         if (destinationPiece?.color === this.pos.board.get(fromSq)?.color) continue;
       }
+
+      // The Spirit moves like a King and captures any enemy piece (passive ability).
+      // On capture: the captured piece switches sides and reverts to its base role
+      // if it was a special piece (Tower/Charmer/Spirit). The Spirit vanishes.
+      // The Spirit CAN capture the King (immediate game over).
 
       // A Tower is a stationary special piece.
       if (transformed?.cardId === 'tower') continue;
@@ -154,7 +170,7 @@ export class VariantEngine {
     return dests;
   }
 
-  /** Apply a normal move using variant movement rules, including Charmer. */
+  /** Apply a normal move using variant movement rules, including Charmer and Spirit. */
   applyNormalMove(fromSquare: string, toSquare: string): EffectResult {
     const from = parseSquare(fromSquare);
     const to = parseSquare(toSquare);
@@ -163,6 +179,66 @@ export class VariantEngine {
     if (!legal.includes(toSquare)) return { ok: false, reason: 'Illegal move' };
     const moving = this.pos.board.get(from);
     if (!moving) return { ok: false, reason: 'No piece on the source square.' };
+
+    const fromKey = this.squareToString(from);
+    const movingTransformed = this.effects.transformed[fromKey];
+    const isSpirit = movingTransformed?.cardId === 'the-spirit';
+
+    // Check if this is a capture by a Spirit
+    const targetPiece = this.pos.board.get(to);
+    const isCapture = targetPiece !== undefined && targetPiece.color !== moving.color;
+    const isSpiritCapture = isSpirit && isCapture;
+
+    if (isSpiritCapture) {
+      // Spirit captures: target piece switches sides, Spirit vanishes
+      const targetSquareKey = this.squareToString(to);
+      this.pos.board.take(to);
+
+      // If the captured piece is a King, the game ends immediately.
+      // The FEN must remain valid (exactly 2 kings), so we keep the King on the
+      // board as a "ghost" and signal game-over via the return value.
+      if (targetPiece.role === 'king') {
+        // Keep the King on the board for FEN validity, but mark game over.
+        this.pos.board.set(to, targetPiece);
+
+        // Spirit piece is removed from board
+        this.pos.board.take(from);
+
+        // The Spirit vanishes. If the captured piece was a special piece
+        // (Tower/Charmer/Spirit), it loses all of its skills and special state
+        // and reverts to its plain base role.
+        const transformed = { ...this.effects.transformed };
+        delete transformed[fromKey]; // the Spirit disappears
+        delete transformed[targetSquareKey]; // captured special piece reverts to base
+
+        const setup = this.pos.toSetup();
+        setup.turn = setup.turn === 'white' ? 'black' : 'white';
+        const next = Chess.fromSetup(setup);
+        if (next.isErr) return { ok: false, reason: 'Move produced an invalid position.' };
+        return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()), isKingCapture: true, capturedKingColor: targetPiece.color };
+      }
+
+      // Non-king piece: place it on the board as the captor's color
+      this.pos.board.set(to, { role: targetPiece.role, color: moving.color });
+
+      // Spirit piece is removed from board
+      this.pos.board.take(from);
+
+      // The Spirit vanishes. If the captured piece was a special piece
+      // (Tower/Charmer/Spirit), it loses all of its skills and special state
+      // and reverts to its plain base role.
+      const transformed = { ...this.effects.transformed };
+      delete transformed[fromKey]; // the Spirit disappears
+      delete transformed[targetSquareKey]; // captured special piece reverts to base
+
+      const setup = this.pos.toSetup();
+      setup.turn = setup.turn === 'white' ? 'black' : 'white';
+      const next = Chess.fromSetup(setup);
+      if (next.isErr) return { ok: false, reason: 'Move produced an invalid position.' };
+      return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()) };
+    }
+
+    // Normal move (non-Spirit capture)
     this.pos.board.take(from);
     this.pos.board.take(to);
     this.pos.board.set(to, moving);
@@ -255,7 +331,7 @@ export class VariantEngine {
   }
 
   /** Apply a permanent card transformation to one of the owner's pieces. */
-  applyTransformation(color: 'white' | 'black', cardId: 'tower' | 'charmer', square: string): EffectResult {
+  applyTransformation(color: 'white' | 'black', cardId: 'tower' | 'charmer' | 'the-spirit', square: string): EffectResult {
     const parsed = parseSquare(square);
     if (parsed === undefined) return { ok: false, reason: 'Invalid transformation square.' };
     const piece = this.pos.board.get(parsed);
@@ -273,6 +349,62 @@ export class VariantEngine {
         },
       },
     };
+  }
+
+  /**
+   * Apply The Spirit skill: capture an enemy piece, which switches sides and
+   * stays on the destination square. The Spirit vanishes. If the captured
+   * piece was a transformed piece (Tower/Charmer), it reverts to its base role.
+   */
+  applySpiritSkill(owner: 'white' | 'black', spiritSquare: string, targetSquare: string): EffectResult {
+    const spirit = this.effects.transformed[spiritSquare];
+    if (!spirit || spirit.cardId !== 'the-spirit' || spirit.color !== owner) {
+      return { ok: false, reason: 'Choose your transformed Spirit.' };
+    }
+    const target = parseSquare(targetSquare);
+    if (target === undefined) return { ok: false, reason: 'Invalid target square.' };
+    const targetPiece = this.pos.board.get(target);
+    if (!targetPiece) return { ok: false, reason: 'No piece to capture.' };
+    if (targetPiece.color === owner) return { ok: false, reason: 'Cannot capture your own piece.' };
+
+    const spiritSq = parseSquare(spiritSquare);
+    if (spiritSq === undefined) return { ok: false, reason: 'Invalid spirit square.' };
+
+    // Remove the Spirit piece from the board and transformed map
+    this.pos.board.take(spiritSq);
+    const transformed = { ...this.effects.transformed };
+    delete transformed[spiritSquare];
+
+    // Capture the target piece: it switches to the owner's color.
+    // If it's a King, keep it on the board for FEN validity and signal game-over.
+    this.pos.board.take(target);
+    if (targetPiece.role === 'king') {
+      // Keep the King on the board for FEN validity, but mark game over.
+      this.pos.board.set(target, targetPiece);
+
+      // If the captured piece was transformed, revert it to its base role
+      const capturedTransformed = this.effects.transformed[targetSquare];
+      if (capturedTransformed) {
+        delete transformed[targetSquare];
+      }
+
+      const next = Chess.fromSetup(this.pos.toSetup());
+      if (next.isErr) return { ok: false, reason: 'Spirit skill produced an invalid position.' };
+      return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()), isKingCapture: true, capturedKingColor: targetPiece.color };
+    }
+
+    // Non-king piece: place it on the board as the captor's color
+    this.pos.board.set(target, { role: targetPiece.role, color: owner });
+
+    // If the captured piece was transformed, revert it to its base role
+    const capturedTransformed = this.effects.transformed[targetSquare];
+    if (capturedTransformed) {
+      transformed[targetSquare] = { cardId: capturedTransformed.cardId, color: owner, baseRole: capturedTransformed.baseRole };
+    }
+
+    const next = Chess.fromSetup(this.pos.toSetup());
+    if (next.isErr) return { ok: false, reason: 'Spirit skill produced an invalid position.' };
+    return { ok: true, effects: { ...this.effects, transformed }, fen: positionToFen(next.unwrap()) };
   }
 
   /** Grid-coordinate version of {@link getLegalMoves}, for the board UI. */
@@ -584,6 +716,25 @@ export class VariantEngine {
     const file = String.fromCharCode(97 + (sq % 8));
     const rank = String((sq >> 3) + 1);
     return `${file}${rank}`;
+  }
+
+  /** Check if the given color has any king pieces on the board. */
+  hasKing(color: 'white' | 'black'): boolean {
+    for (const [, piece] of this.pos.board) {
+      if (piece.color === color && piece.role === 'king') return true;
+    }
+    return false;
+  }
+
+  /** Check if the variant game is over: a side with no king pieces loses. */
+  isVariantGameOver(): { isOver: boolean; winner?: 'white' | 'black' | 'draw' } {
+    const whiteHasKing = this.hasKing('white');
+    const blackHasKing = this.hasKing('black');
+
+    if (!whiteHasKing && !blackHasKing) return { isOver: true, winner: 'draw' };
+    if (!whiteHasKing) return { isOver: true, winner: 'black' };
+    if (!blackHasKing) return { isOver: true, winner: 'white' };
+    return { isOver: false };
   }
 }
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { CardTemplate, type CardPreset } from '../../components/card/CardTemplate';
+import { CardTemplate } from '../../components/card/CardTemplate';
+import type { CardPreset } from '../../components/card/cardTheme';
 import { LoadingAnimation } from '../../components/common/LoadingAnimation';
 import { Piece } from '../board/components/Piece';
 import { useAuth } from '../../contexts/useAuth';
@@ -23,6 +24,25 @@ import type { Room } from '../../types/room';
 import { Check, Loader2, Sparkles, Timer, X } from 'lucide-react';
 import { CardDetails } from './CardDetails';
 import { CardArtwork } from '../../components/card/artwork/CardArtwork';
+
+const COLORS: { id: CardColor; label: string }[] = [
+  { id: 'gold', label: 'Vàng' },
+  { id: 'silver', label: 'Bạc' },
+  { id: 'bronze', label: 'Đồng' },
+  { id: 'green', label: 'Xanh lá' },
+  { id: 'blue', label: 'Xanh lam' },
+  { id: 'purple', label: 'Tím' },
+];
+
+const colorText: Record<CardColor, string> = {
+  gold: 'text-amber-300', silver: 'text-slate-200', bronze: 'text-orange-300',
+  green: 'text-emerald-300', blue: 'text-sky-300', purple: 'text-violet-300',
+};
+
+const colorBorder: Record<CardColor, string> = {
+  gold: 'border-amber-300/50', silver: 'border-slate-300/40', bronze: 'border-orange-300/40',
+  green: 'border-emerald-300/40', blue: 'border-sky-300/40', purple: 'border-violet-300/40',
+};
 
 /** The eight back-rank files, shown left to right. */
 const FILE_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -76,12 +96,7 @@ function cardShortName(card: CardDefinition): string {
   return card.name.split(' (')[0].replace(/^The /, '');
 }
 
-/** The six tabs, one per color — each tab carries its color's single card. */
-const CARD_TABS: { color: CardColor; card: CardDefinition }[] = CARD_CATALOG.map((card) => ({
-  color: card.color,
-  card,
-}));
-
+/** The six color tabs, in a fixed order — a color may hold several cards. */
 /**
  * The pre-match card selection stage.
  *
@@ -103,16 +118,16 @@ export function CardSelectScreen() {
   const [now, setNow] = useState(() => Date.now());
   const [deployment, setDeployment] = useState<RearrangedRole[]>([...DEFAULT_ARRANGEMENT]);
   const [activeColor, setActiveColor] = useState<CardColor>('gold');
-  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const autoReadyRef = useRef(false);
   const committedRef = useRef(false);
 
-  const tabs = CARD_TABS;
-  const activeTab = tabs.find((t) => t.color === activeColor) ?? tabs[0];
-  const detailCard = (detailCardId ? getCard(detailCardId) : null) ?? activeTab.card;
-
   /** Whether the Redeployment (bronze) card is in this side's deck. */
   const hasRedeployment = selected.includes('redeployment');
+
+  const cards = useMemo(() => CARD_CATALOG.filter((card) => card.color === activeColor && card.id !== 'shadow-horseman'), [activeColor]);
+
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
+  const detailCard = detailCardId ? getCard(detailCardId) ?? null : cards[0] ?? null;
 
   const myColor = useMemo(() => {
     if (!room || !user) return null;
@@ -275,34 +290,17 @@ export function CardSelectScreen() {
         </p>
 
         {/* Color tabs — one per card color */}
-        <div
-          role="tablist"
-          aria-label="Card colors"
-          className="flex gap-1.5 mb-4 overflow-x-auto pb-1"
-        >
-          {tabs.map(({ color, card }) => {
-            const isActive = color === activeTab.color;
-            const isPicked = selected.includes(card.id);
-            const c = colorClasses(color);
+        <div className="mb-5 grid grid-cols-3 gap-1.5 rounded-lg border border-white/10 bg-[#111a2b]/80 p-1 sm:grid-cols-6">
+          {COLORS.map((color) => {
+            const isActive = color.id === activeColor;
             return (
               <button
-                key={color}
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveColor(color)}
-                className={`
-                  relative shrink-0 flex flex-col items-center gap-1 rounded-lg border px-3 py-2
-                  text-[11px] font-medium transition-colors
-                  ${isActive ? `${c.bgSoft} ${c.text} border-current` : 'border-line bg-surface-raised text-text-muted hover:text-text'}
-                `}
+                key={color.id}
+                onClick={() => setActiveColor(color.id)}
+                className={`rounded-md px-2 py-2 text-[10px] font-semibold transition ${isActive ? `bg-white/15 ${colorText[color.id]} ${colorBorder[color.id]} border` : 'border border-transparent text-slate-400 hover:bg-white/5'}`}
               >
-                <span className="relative">
-                  <img src={cardIconFor(color)} alt="" className="w-6 h-6 object-contain" />
-                  {isPicked && (
-                    <span className={`absolute -right-1 -bottom-1 w-3 h-3 rounded-full ${c.bg} border-2 border-bg`} />
-                  )}
-                </span>
-                {color}
+                <img src={`/assets/card-icon/${color.id}-card-icon.png`} alt="" className="mx-auto mb-1 h-5 w-5 object-contain" />
+                {color.label}
               </button>
             );
           })}
@@ -311,7 +309,7 @@ export function CardSelectScreen() {
         <div className="grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="min-w-0">
             <div className="grid max-h-[min(58vh,640px)] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label={`${activeColor} cards`}>
-              {tabs.filter(({ color }) => color === activeColor).map(({ card }) => {
+              {cards.map((card) => {
                 const picked = selected.includes(card.id);
                 const c = colorClasses(card.color);
                 return (

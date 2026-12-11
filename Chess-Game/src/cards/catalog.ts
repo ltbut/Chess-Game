@@ -123,10 +123,24 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     id: 'the-spirit',
     name: 'The Spirit',
     color: 'silver',
-    points: 0,
-    description: 'A spirit card reserved for a future release and new stealth mechanics.',
+    points: 3,
+    description:
+      'Biến 1 Tốt thành Hồn Ma: Hồn Ma di chuyển và bắt như Vua. Khi bắt quân địch (bao gồm Vua), quân bị bắt đổi phe và về trạng thái thường (quân đặc biệt mất kỹ năng). Hồn Ma biến mất sau khi bắt. Thẻ dùng một lần.',
     target: 'Quân',
-    rarity: 'Legendary',
+    transformedSprite: 'the-spirit',
+    stats: [
+      { label: 'Quân cờ', value: 'Tốt' },
+      { label: 'Di chuyển', value: 'Như Vua' },
+      { label: 'Hiệu lực', value: '1 lần bắt tự động' },
+    ],
+    rules: [
+      'Chọn 1 Tốt chưa biến đổi để biến thành Hồn Ma.',
+      'Hồn Ma di chuyển và bắt quân như Vua (8 ô quanh).',
+      'Khi Hồn Ma BẤT KỲ QUÂN ĐỈCH NÀO (bao gồm Vua), quân đó đổi phe và về trạng thái thường.',
+      'Nếu bắt quân đặc biệt (Tháp, Quyến Rã, Hồn Ma khác), quân đó mất kỹ năng và trở về quân thường.',
+      'Hồn Ma biến mất ngay sau khi bắt. Thẻ dùng một lần duy nhất mỗi ván đấu.',
+      'Có hiệu lực từ nước đi thứ 6.',
+    ],
   },
   {
     id: 'small-reinforcements',

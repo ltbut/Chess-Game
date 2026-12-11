@@ -48,6 +48,7 @@ import {
   CHARMER_COOLDOWN_TURNS,
   TOWER_CARD_ID,
   TOWER_COOLDOWN_TURNS,
+  SPIRIT_CARD_ID,
   cardUnavailableReason,
   REINFORCEMENTS_CARD_ID,
   MAJOR_CONFLICT_CARD_ID,
@@ -472,7 +473,7 @@ class RoomService {
       barrier: room.boardState.variantState?.barrier ?? null,
     };
     const hasVariant = effects.holes.length > 0 || Object.keys(effects.transformed).length > 0 || Boolean(effects.barrier);
-    const applied: ReturnType<typeof applyMoveToState> = hasVariant
+    const applied = hasVariant
       ? (() => {
           const engine = new VariantEngine(room.boardState.fen, effects);
           const fromSquare = parseSquare(request.from);
@@ -490,18 +491,35 @@ class RoomService {
             capturedPiece: captured ? `${captured.color === 'white' ? 'w' : 'b'}${captured.role}` : undefined,
             newFen: result.fen,
             isCheck: false,
-            isCheckmate: false,
+            isCheckmate: result.isKingCapture === true,
             isStalemate: false,
             isInsufficientMaterial: false,
             isFiftyMoveRule: false,
             isThreefoldRepetition: false,
             nextTurn: room.boardState.turn === 'white' ? 'black' : 'white',
           };
-          return { ok: true as const, state: next, result: moveResult };
+          // Include the transformed state from the engine result (handles Spirit capture correctly)
+          return { ok: true as const, state: next, result: moveResult, isKingCapture: result.isKingCapture, capturedKingColor: result.capturedKingColor, transformed: result.effects?.transformed };
         })()
       : applyMoveToState(room.boardState, request, playerUid, Date.now());
     if (!applied.ok) {
       throw new Error(applied.reason);
+    }
+
+    // Check variant game over: a side with no king pieces loses, OR Spirit captured a King.
+    let variantGameOver: { isOver: boolean; winner?: 'white' | 'black' | 'draw' } = { isOver: false };
+    const isSpiritKingCapture = hasVariant && ('isKingCapture' in applied) && applied.isKingCapture;
+    if (hasVariant) {
+      const variantEngine = new VariantEngine(applied.state.fen, {
+        holes: toIdArray(room.boardState.gridConfig?.holes),
+        transformed: room.boardState.variantState?.transformed ?? {},
+        barrier: room.boardState.variantState?.barrier ?? null,
+      });
+      variantGameOver = variantEngine.isVariantGameOver();
+    }
+    // Spirit King capture = immediate game over
+    if (isSpiritKingCapture && 'capturedKingColor' in applied && applied.capturedKingColor) {
+      variantGameOver = { isOver: true, winner: applied.capturedKingColor === 'white' ? 'black' : 'white' };
     }
 
     // Realtime Database strips empty objects: a freshly created room has no
@@ -522,13 +540,16 @@ class RoomService {
 
     const activeBarrier = room.boardState.variantState?.barrier;
     let barrierAfterMove = activeBarrier;
-    const transformedBeforeMove = room.boardState.variantState?.transformed ?? {};
-    const transformedAfterMove = transformedAfterMoveState(
-      transformedBeforeMove,
-      request.from,
-      request.to,
-      Boolean(applied.result.capturedPiece),
-    );
+    // Use transformed from engine result (handles Spirit capture correctly),
+    // otherwise compute normally.
+    const transformedAfterMove = 'transformed' in applied && applied.transformed
+      ? applied.transformed
+      : transformedAfterMoveState(
+          room.boardState.variantState?.transformed ?? {},
+          request.from,
+          request.to,
+          Boolean(applied.result.capturedPiece),
+        );
     if (activeBarrier) {
       const candidate = activeBarrier.owner === color
         ? { ...activeBarrier, turnsLeft: activeBarrier.turnsLeft - 1 }
@@ -541,10 +562,20 @@ class RoomService {
       barrierAfterMove = barrierEngine.barrierDissolved() ? null : candidate;
     }
 
+    const isGameOver = variantGameOver.isOver || applied.state.outcome !== 'ongoing';
+    const winner = variantGameOver.winner ?? (applied.state.outcome === 'checkmate' ? color : 'draw');
+    const terminationReason = variantGameOver.isOver
+      ? variantGameOver.winner === 'draw' ? 'insufficient_material' : 'checkmate'
+      : applied.state.outcome !== 'ongoing'
+        ? toTerminationReason(applied.state.outcome as Exclude<GameOutcome, 'ongoing'>)
+        : 'checkmate';
+
     const patch: Record<string, unknown> = {
       boardState: {
         ...applied.state,
         lastMove: move,
+        isGameOver,
+        outcome: isGameOver ? (variantGameOver.winner === 'draw' ? 'stalemate' : 'checkmate') : 'ongoing',
         // RTDB omits empty arrays/objects when reading. Reconstruct the
         // Phase 1 containers instead of echoing possibly-undefined fields
         // from the read-back room.
@@ -568,12 +599,11 @@ class RoomService {
       },
       [`moveHistory/${moveNumber}`]: move,
       'metadata/updatedAt': Date.now(),
-      ...(applied.state.outcome !== 'ongoing'
+      ...(isGameOver
         ? {
             'metadata/status': 'completed',
-            'metadata/winner':
-              applied.state.outcome === 'checkmate' ? color : 'draw',
-            'metadata/terminationReason': toTerminationReason(applied.state.outcome),
+            'metadata/winner': winner,
+            'metadata/terminationReason': terminationReason,
           }
         : {}),
     };
@@ -637,7 +667,7 @@ class RoomService {
     const timestamp = Date.now();
     const moveNumber = Object.keys(room.moveHistory ?? {}).length;
 
-    if (cardId === TOWER_CARD_ID || cardId === CHARMER_CARD_ID) {
+    if (cardId === TOWER_CARD_ID || cardId === CHARMER_CARD_ID || cardId === SPIRIT_CARD_ID) {
       if (targets.length !== 1) throw new Error('Choose the special piece square.');
       const square = gridToAlgebraic(targets[0][0], targets[0][1]);
       const transformed = room.boardState.variantState?.transformed ?? {};
@@ -654,24 +684,46 @@ class RoomService {
         };
         const nextFen = withTurnConsumed(room.boardState.fen, color);
         const next = gameStateFromFen(nextFen);
+        // Check variant game over: a side with no king pieces loses.
+        const variantEngine = new VariantEngine(next.fen, {
+          holes: toIdArray(room.boardState.gridConfig?.holes),
+          transformed: result.effects.transformed,
+          barrier: room.boardState.variantState?.barrier ?? null,
+        });
+        const variantGameOver = variantEngine.isVariantGameOver();
+        const isGameOver = variantGameOver.isOver || next.outcome !== 'ongoing';
+        const winner = variantGameOver.winner ?? (next.outcome === 'checkmate' ? color : 'draw');
+        const terminationReason = variantGameOver.isOver
+          ? variantGameOver.winner === 'draw' ? 'insufficient_material' : 'checkmate'
+          : next.outcome !== 'ongoing'
+            ? toTerminationReason(next.outcome as Exclude<GameOutcome, 'ongoing'>)
+            : 'checkmate';
         const patch: Record<string, unknown> = {
           boardState: {
             ...next,
             lastMove: move,
             gridConfig: { ...createPhase1GridConfig(), holes: toIdArray(room.boardState.gridConfig?.holes) },
             variantState: { ...(room.boardState.variantState ?? createEmptyVariantState()), transformed: result.effects.transformed },
+            isGameOver,
+            outcome: isGameOver ? (variantGameOver.winner === 'draw' ? 'stalemate' : 'checkmate') : 'ongoing',
           },
           [`cardState/${color}/used`]: Array.from(new Set([...toIdArray(room.cardState?.[color]?.used), cardId])),
           [`moveHistory/${moveNumber}`]: move,
           'metadata/updatedAt': timestamp,
         };
         if (clockMs !== undefined) patch[`players/${color}/timeRemainingMs`] = Math.max(0, Math.round(clockMs)) + (room.metadata.timeControl.incrementMs ?? 0);
+        if (isGameOver) {
+          patch['metadata/status'] = 'completed';
+          patch['metadata/winner'] = winner;
+          patch['metadata/terminationReason'] = terminationReason;
+        }
         await update(this.roomRef(roomId), patch);
         return move;
       }
 
       const special = Object.entries(transformed).find(([, piece]) => piece.cardId === cardId && piece.color === color);
       if (!special) throw new Error(`Use ${cardId} transformation before its skill.`);
+
       if (cardId === CHARMER_CARD_ID && !victimSquare) {
         throw new Error('Choose a skill target.');
       }
@@ -681,15 +733,32 @@ class RoomService {
         : engine.applyCharmerSkill(color, special[0], victimSquare!, target);
       if (!result.ok || !result.fen) throw new Error(result.ok ? 'Skill produced no position.' : result.reason);
       const next = gameStateFromFen(withTurnConsumed(result.fen, color));
+      // Check variant game over: a side with no king pieces loses.
+      const variantEngine = new VariantEngine(next.fen, {
+        holes: toIdArray(room.boardState.gridConfig?.holes),
+        transformed: result.effects.transformed,
+        barrier: room.boardState.variantState?.barrier ?? null,
+      });
+      const variantGameOver = variantEngine.isVariantGameOver();
+      const isGameOver = variantGameOver.isOver || next.outcome !== 'ongoing';
+      const winner = variantGameOver.winner ?? (next.outcome === 'checkmate' ? color : 'draw');
+      const terminationReason = variantGameOver.isOver
+        ? variantGameOver.winner === 'draw' ? 'insufficient_material' : 'checkmate'
+        : toTerminationReason(next.outcome as Exclude<GameOutcome, 'ongoing'>);
       const cooldown = cardId === TOWER_CARD_ID ? TOWER_COOLDOWN_TURNS : CHARMER_COOLDOWN_TURNS;
       const move: RoomMove = { from: special[0], to: target, san: `${cardId} skill`, type: 'card', cardId, by: playerUid, timestamp };
       const patch: Record<string, unknown> = {
-        boardState: { ...next, lastMove: move, gridConfig: { ...createPhase1GridConfig(), holes: toIdArray(room.boardState.gridConfig?.holes) }, variantState: { ...(room.boardState.variantState ?? createEmptyVariantState()), transformed: result.effects.transformed } },
+        boardState: { ...next, lastMove: move, gridConfig: { ...createPhase1GridConfig(), holes: toIdArray(room.boardState.gridConfig?.holes) }, variantState: { ...(room.boardState.variantState ?? createEmptyVariantState()), transformed: result.effects.transformed }, isGameOver, outcome: isGameOver ? (variantGameOver.winner === 'draw' ? 'stalemate' : 'checkmate') : 'ongoing' },
         [`cardState/${color}/cooldowns/${cardId}`]: cooldown,
         [`moveHistory/${moveNumber}`]: move,
         'metadata/updatedAt': timestamp,
       };
       if (clockMs !== undefined) patch[`players/${color}/timeRemainingMs`] = Math.max(0, Math.round(clockMs)) + (room.metadata.timeControl.incrementMs ?? 0);
+      if (isGameOver) {
+        patch['metadata/status'] = 'completed';
+        patch['metadata/winner'] = winner;
+        patch['metadata/terminationReason'] = terminationReason;
+      }
       await update(this.roomRef(roomId), patch);
       return move;
     }
@@ -726,6 +795,21 @@ class RoomService {
       const nextFen = withTurnConsumed(result.fen, color);
       const next = gameStateFromFen(nextFen);
 
+      // Check variant game over: a side with no king pieces loses.
+      const variantEngine = new VariantEngine(next.fen, {
+        holes: toIdArray(room.boardState.gridConfig?.holes),
+        transformed: room.boardState.variantState?.transformed ?? {},
+        barrier: room.boardState.variantState?.barrier ?? null,
+      });
+      const variantGameOver = variantEngine.isVariantGameOver();
+      const isGameOver = variantGameOver.isOver || next.isGameOver;
+      const winner = variantGameOver.winner ?? (next.outcome === 'checkmate' ? color : 'draw');
+      const terminationReason = variantGameOver.isOver
+        ? variantGameOver.winner === 'draw' ? 'insufficient_material' : 'checkmate'
+        : next.outcome !== 'ongoing'
+          ? toTerminationReason(next.outcome as Exclude<GameOutcome, 'ongoing'>)
+          : 'checkmate';
+
       const targetAlgebraic = gridToAlgebraic(targets[0][0], targets[0][1]);
       const move: RoomMove = {
         from: '',
@@ -750,7 +834,8 @@ class RoomService {
           halfMoveClock: next.halfMoveClock,
           lastMove: move,
           isCheck: next.isCheck,
-          isGameOver: next.isGameOver,
+          isGameOver,
+          outcome: isGameOver ? (variantGameOver.winner === 'draw' ? 'stalemate' : 'checkmate') : 'ongoing',
           gridConfig: {
             minRow: room.boardState.gridConfig?.minRow ?? createPhase1GridConfig().minRow,
             maxRow: room.boardState.gridConfig?.maxRow ?? createPhase1GridConfig().maxRow,
@@ -772,15 +857,10 @@ class RoomService {
           Math.max(0, Math.round(clockMs)) + increment;
       }
 
-      // A summoned piece can give the opponent a mate or stalemate on the
-      // flip: close the game out of the position, like a normal move.
-      if (next.isGameOver) {
+      if (isGameOver) {
         patch['metadata/status'] = 'completed';
-        patch['metadata/winner'] =
-          next.outcome === 'checkmate' ? color : 'draw';
-        patch['metadata/terminationReason'] = toTerminationReason(
-          next.outcome as Exclude<GameOutcome, 'ongoing'>,
-        );
+        patch['metadata/winner'] = winner;
+        patch['metadata/terminationReason'] = terminationReason;
       }
 
       await update(this.roomRef(roomId), patch);
