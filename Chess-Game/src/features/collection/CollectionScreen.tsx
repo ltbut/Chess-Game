@@ -80,7 +80,7 @@ function cardTheme(color: CardColor): CardPreset | string {
 }
 
 function CollectionCard({ card, active, onClick }: { card: CardDefinition; active: boolean; onClick: () => void }) {
-  const comingSoon = card.id === 'shadow-horseman';
+  const comingSoon = card.id === 'shadow-horseman' || card.id === 'soul-lantern';
   return (
     <div
       onClick={onClick}
@@ -106,7 +106,7 @@ function CollectionCard({ card, active, onClick }: { card: CardDefinition; activ
             <CardArtwork card={card} className="h-auto w-[68%] drop-shadow-lg" />
           </div>
         </CardTemplate>
-        {comingSoon && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-200/60 bg-[#111a2a]/90 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-amber-200 shadow-lg">Coming soon</span>}
+        {comingSoon && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-200/60 bg-[#111a2a]/90 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-amber-200 shadow-lg">Upcoming</span>}
       </div>
     </div>
   );

@@ -124,7 +124,12 @@ export function CardSelectScreen() {
   /** Whether the Redeployment (bronze) card is in this side's deck. */
   const hasRedeployment = selected.includes('redeployment');
 
-  const cards = useMemo(() => CARD_CATALOG.filter((card) => card.color === activeColor && card.id !== 'shadow-horseman'), [activeColor]);
+  const cards = useMemo(
+    () => CARD_CATALOG.filter(
+      (card) => card.color === activeColor && card.id !== 'shadow-horseman' && card.id !== 'soul-lantern',
+    ),
+    [activeColor],
+  );
 
   const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const detailCard = detailCardId ? getCard(detailCardId) ?? null : cards[0] ?? null;

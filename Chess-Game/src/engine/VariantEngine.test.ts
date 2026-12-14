@@ -276,7 +276,7 @@ describe('VariantEngine: The Spirit passive capture', () => {
       '8/8/8/3n4/4P3/8/8/4K2k w - - 0 1',
       effects,
     );
-    // Spirit captures diagonally like a pawn: e4 -> d5
+    // Spirit captures one square like a king: e4 -> d5
     const result = engine.applyNormalMove('e4', 'd5');
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -290,6 +290,27 @@ describe('VariantEngine: The Spirit passive capture', () => {
     }
   });
 
+  it('moves to any adjacent square like a king', () => {
+    const effects = createEmptyVariantEffects();
+    effects.transformed['e4'] = { cardId: 'the-spirit', color: 'white', baseRole: 'pawn' };
+    const engine = new VariantEngine(
+      '8/8/8/8/4P3/8/8/4K2k w - - 0 1',
+      effects,
+    );
+    expect(engine.getLegalMoves('e4')).toContain('e5');
+    expect(engine.getLegalMoves('e4')).toContain('d3');
+  });
+
+  it('cannot move onto a friendly piece', () => {
+    const effects = createEmptyVariantEffects();
+    effects.transformed['e4'] = { cardId: 'the-spirit', color: 'white', baseRole: 'pawn' };
+    const engine = new VariantEngine(
+      '8/8/8/8/4P3/5N2/8/4K2k w - - 0 1',
+      effects,
+    );
+    expect(engine.getLegalMoves('e4')).not.toContain('f3');
+  });
+
   it('captures a King -> game over, winner is captor', () => {
     // White Spirit on e4, black King on d5, white King on e1
     const effects = createEmptyVariantEffects();
@@ -298,7 +319,7 @@ describe('VariantEngine: The Spirit passive capture', () => {
       '8/8/8/3k4/4P3/8/8/4K3 w - - 0 1',
       effects,
     );
-    // Spirit captures diagonally like a pawn: e4 -> d5
+    // Spirit captures one square like a king: e4 -> d5
     const result = engine.applyNormalMove('e4', 'd5');
     expect(result.ok).toBe(true);
     if (result.ok) {

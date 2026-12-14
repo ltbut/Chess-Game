@@ -94,7 +94,16 @@ export const CARD_CATALOG: readonly CardDefinition[] = [
     color: 'gold',
     points: 0,
     description: 'A stealth card that will introduce hidden-piece tactics in a future release.',
-    target: 'Quân',
+    target: 'Mã',
+    rarity: 'Legendary',
+  },
+  {
+    id: 'soul-lantern',
+    name: 'Soul Lantern',
+    color: 'gold',
+    points: 0,
+    description: 'An upcoming card that will introduce soul-binding tactics in a future release.',
+    target: 'Tượng',
     rarity: 'Legendary',
   },
   {

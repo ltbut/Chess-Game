@@ -136,9 +136,9 @@ export class VariantEngine {
       // Nothing lands on a hole.
       if (this.holeSet.has(keyOf(to[0], to[1]))) continue;
 
-      // Charmer follows king movement but cannot move onto a friendly piece.
-      // Its skill is separate; normal movement remains a legal chess move.
-      if (transformed?.cardId === 'charmer') {
+      // Charmer and Spirit follow king movement but cannot move onto a friendly piece.
+      // Charmer's skill is separate; normal movement remains a legal chess move.
+      if (transformed?.cardId === 'charmer' || transformed?.cardId === 'the-spirit') {
         const destinationPiece = this.pos.board.get(toSq);
         if (destinationPiece?.color === this.pos.board.get(fromSq)?.color) continue;
       }

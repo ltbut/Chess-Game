@@ -6,6 +6,7 @@ import { RedeploymentArtwork } from './RedeploymentArtwork';
 import { TheAbyssArtwork } from './TheAbyssArtwork';
 import { SmallReinforcementsArtwork } from './SmallReinforcementsArtwork';
 import { ShadowHorsemanArtwork } from './ShadowHorsemanArtwork';
+import { SoulLanternArtwork } from './SoulLanternArtwork';
 import { TheSpiritArtwork } from './TheSpiritArtwork';
 
 export function CardArtwork({ card, className = '' }: { card: CardDefinition; className?: string }) {
@@ -16,6 +17,7 @@ export function CardArtwork({ card, className = '' }: { card: CardDefinition; cl
   if (card.id === 'abyss') return <TheAbyssArtwork className={className} />;
   if (card.id === 'small-reinforcements') return <SmallReinforcementsArtwork className={className} />;
   if (card.id === 'shadow-horseman') return <ShadowHorsemanArtwork className={className} />;
+  if (card.id === 'soul-lantern') return <SoulLanternArtwork className={className} />;
   if (card.id === 'the-spirit') return <TheSpiritArtwork className={className} />;
 
   return (

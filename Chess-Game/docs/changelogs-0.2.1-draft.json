@@ -1,0 +1,13 @@
+{
+  "version": "0.2.1",
+  "title": "Audio, Spirit interaction, and upcoming cards",
+  "summary": "Added synchronized game audio, direct Spirit interaction, and new upcoming collection content.",
+  "changes": [
+    "[Audio] Integrated audio for cards, moves, and the game timer, based on the current room state.",
+    "[The Spirit] Clicking the transformed Spirit now immediately enables king-like movement and direct enemy captures, while its information panel remains passive and does not affect other special pieces.",
+    "[Collection] Added the Soul Lantern artwork and marked the card as Upcoming; it remains unavailable in card selection.",
+    "[Audio] Restored regular move and capture sounds, while limiting the breath sound to the local player's moves when less than two minutes remain."
+  ],
+  "published": true,
+  "releasedAt": "2026-12-15T00:00:00.000Z"
+}

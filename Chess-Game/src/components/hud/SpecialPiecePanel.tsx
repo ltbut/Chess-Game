@@ -62,9 +62,9 @@ export function SpecialPiecePanel({
           {cooldown > 0 ? `Skill cooldown: ${cooldown} turns` : 'Skill ready'}
         </p>
       )}
-      {(isCharmer || isSpirit) && (
+      {isCharmer && (
         <Button className="mt-3 w-full" size="sm" variant="secondary" onClick={onMove} disabled={!isMyTurn || pending}>
-          {isSpirit ? 'Move / capture like a king' : 'Move / capture like a king'}
+          Move / capture like a king
         </Button>
       )}
       {(isTower || isCharmer) && (

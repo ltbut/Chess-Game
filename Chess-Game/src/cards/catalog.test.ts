@@ -8,9 +8,8 @@ import {
 
 describe('card catalog', () => {
   it('lists all catalog cards', () => {
-    // The catalog now includes the 6 launch-pool cards plus 2 additional cards
-    // (shadow-horseman and the-spirit) which share gold/silver colors
-    expect(CARD_CATALOG).toHaveLength(8);
+    // The catalog includes the launch-pool cards plus upcoming collection cards.
+    expect(CARD_CATALOG).toHaveLength(9);
     const colors = new Set(CARD_CATALOG.map((c) => c.color));
     expect(colors.size).toBe(6);
   });
@@ -20,6 +19,7 @@ describe('card catalog', () => {
     expect(getCard('major-conflict')?.points).toBe(5);
     expect(getCard('the-spirit')?.name).toBe('The Spirit');
     expect(getCard('shadow-horseman')?.name).toBe('Shadow Horseman');
+    expect(getCard('soul-lantern')?.name).toBe('Soul Lantern');
     expect(getCard('does-not-exist')).toBeUndefined();
   });
 

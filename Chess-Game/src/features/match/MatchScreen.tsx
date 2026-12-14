@@ -12,7 +12,26 @@ import { formatTime, useTimer } from '../../hooks/useTimer';
 import { usePointerField } from '../../hooks/usePointerField';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { BoardGrid } from '../board/components/BoardGrid';
-import { playSound } from '../../lib/audio';
+import { playSound, stopAllLoops, syncClockAudio } from '../../lib/audio';
+import type { RoomMove } from '../../types/room';
+
+function cardSound(cardId: string | undefined): Parameters<typeof playSound>[0] | null {
+  switch (cardId) {
+    case 'major-conflict': return 'major-conflict';
+    case 'abyss': return 'the-abyss';
+    case 'small-reinforcements': return 'summon';
+    case 'charmer': return 'the-charmer';
+    case 'the-spirit': return 'the-spirit';
+    case 'tower': return 'the-tower';
+    default: return null;
+  }
+}
+
+function moveSound(move: RoomMove, isCheck: boolean): Parameters<typeof playSound>[0] {
+  if (move.san.startsWith('O-O')) return 'castle';
+  if (isCheck) return 'check';
+  return move.type === 'capture' ? 'capture' : 'move';
+}
 import { roomService } from '../../services/roomService';
 import {
   VariantEngine,
@@ -170,18 +189,35 @@ export function MatchScreen() {
     };
   }, [identity, roomId]);
 
-  // Play a sound for the opponent's move.
-  const lastMoveKey = room?.boardState?.lastMove?.timestamp ?? 0;
+  const lastMove = room?.boardState?.lastMove;
+  const lastMoveKey = lastMove?.timestamp ?? 0;
+  const seenEventRef = useRef(new Set<string>());
+
+  // Room snapshots are authoritative. The event key prevents replay on rerender/reconnect.
   useEffect(() => {
-    if (!lastMoveKey) return;
-    const move = room?.boardState?.lastMove;
-    if (!move) return;
-    if (move.type === 'card') return;
-    if (move.san.startsWith('O-O')) playSound('castle');
-    else if (room?.boardState?.isCheck) playSound('check');
-    else if (move.type === 'capture') playSound('capture');
-    else playSound('move');
-  }, [lastMoveKey, room?.boardState?.lastMove, room?.boardState?.isCheck]);
+    if (!lastMove || !lastMoveKey) return;
+    const key = `move:${lastMoveKey}:${lastMove.by}:${lastMove.cardId ?? lastMove.san}`;
+    if (seenEventRef.current.has(key)) return;
+    seenEventRef.current.add(key);
+    if (lastMove.type === 'card') {
+      const sound = cardSound(lastMove.cardId);
+      if (sound) playSound(sound);
+    } else {
+      // Keep the regular move/capture sound for ordinary chess moves. Special
+      // move sounds (castling/check) are selected by moveSound as before.
+      playSound(moveSound(lastMove, room?.boardState?.isCheck ?? false));
+      if (lastMove.by === user?.uid && myTimer.remainingMs < 2 * 60_000) {
+        playSound('breath');
+      }
+    }
+  }, [lastMove, lastMoveKey, room?.boardState?.isCheck, user?.uid]);
+
+  useEffect(() => {
+    syncClockAudio(isMyTurn, myTimer.remainingMs, isGameOver);
+    if (isGameOver) stopAllLoops();
+  }, [isMyTurn, isGameOver, myTimer.remainingMs]);
+
+  useEffect(() => () => stopAllLoops(), []);
 
   // Go to the result screen when the game ends.
   useEffect(() => {
@@ -323,7 +359,12 @@ export function MatchScreen() {
         setSpecialSquare(algebraic);
         setSpecialSkill(null);
         setCharmerDestinations([]);
-        setSelection({ fen: positionFen, cell: null, moves: [] });
+        const isSpirit = special.cardId === 'the-spirit';
+        setSelection({
+          fen: positionFen,
+          cell: isSpirit ? cell : null,
+          moves: isSpirit ? computeValidMoves(cell) : [],
+        });
         return;
       }
       const piece = board[row]?.[col] ?? '';
